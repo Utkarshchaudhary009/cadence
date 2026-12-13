@@ -29,4 +29,16 @@
     <string name="empty_bookmarks_body">Tap the golden ribbon in the player to bookmark any spoken sentence.</string>
     <string name="empty_offline_title">No offline downloads yet</string>
     <string name="empty_offline_body">Download any book, article, or imported document to listen without internet.</string>
+    <string name="update_channel_name">App Updates</string>
+    <string name="update_channel_description">Notifies you when a new version of Cadence is ready to install.</string>
+    <string name="update_notification_title">Cadence %1$s is available</string>
+    <string name="update_notification_body">Tap to view release notes and update without losing your library or progress.</string>
+    <string name="update_banner_title">Cadence %1$s is ready</string>
+    <string name="update_banner_cta">Update</string>
+    <string name="update_sheet_title">New Update Ready</string>
+    <string name="update_sheet_data_safe">Your library, listening progress, bookmarks, and voice settings are preserved when updating.</string>
+    <string name="update_sheet_cta">Update Now</string>
+    <string name="update_sheet_later">Later</string>
+    <string name="profile_updates_title">App Updates</string>
+    <string name="profile_update_alerts_label">Notify me about new updates</string>
 </resources>

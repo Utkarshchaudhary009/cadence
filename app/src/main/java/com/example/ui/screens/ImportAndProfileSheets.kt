@@ -16,18 +16,22 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.RecordVoiceOver
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -35,6 +39,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.data.model.UserProfile
+import com.example.data.update.UpdateCheckState
 import com.example.ui.components.EditorialSegmentedBar
 import com.example.ui.theme.ThemeModePreference
 import com.example.ui.viewmodel.ActionUiState
@@ -294,6 +300,12 @@ fun ProfileAndThemeBottomSheet(
     isGuestMode: Boolean = false,
     isSigningIn: Boolean = false,
     signInError: String? = null,
+    currentAppVersionLabel: String = "v1.0.0",
+    updateState: UpdateCheckState = UpdateCheckState.Idle,
+    updateNotificationsEnabled: Boolean = true,
+    onCheckForUpdates: () -> Unit = {},
+    onOpenUpdateSheet: () -> Unit = {},
+    onToggleUpdateNotifications: (Boolean) -> Unit = {},
     onSelectThemeMode: (ThemeModePreference) -> Unit,
     onOpenVoicePicker: () -> Unit = {},
     onSignInWithGoogle: () -> Unit = {},
@@ -310,6 +322,7 @@ fun ProfileAndThemeBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 8.dp)
                 .navigationBarsPadding()
         ) {
@@ -440,9 +453,129 @@ fun ProfileAndThemeBottomSheet(
                 testTagPrefix = "theme_mode"
             )
 
+            Spacer(Modifier.height(18.dp))
+
+            // 5. App Updates & Data-Safe Auto-Update Alerts
+            Text(
+                text = "App Updates",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    val isUpdateAvailable = updateState is UpdateCheckState.UpdateAvailable
+                    val updateSubtitle = when (updateState) {
+                        is UpdateCheckState.UpdateAvailable ->
+                            "Cadence ${updateState.info.versionName} available · Tap to update"
+                        UpdateCheckState.Checking ->
+                            "Checking for new release…"
+                        UpdateCheckState.UpToDate ->
+                            "Up to date · $currentAppVersionLabel"
+                        UpdateCheckState.NotConfigured ->
+                            "$currentAppVersionLabel · Activates on main builds"
+                        is UpdateCheckState.Error ->
+                            "Couldn't check · Tap to retry"
+                        UpdateCheckState.Idle ->
+                            "$currentAppVersionLabel · Tap to check"
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = updateState !is UpdateCheckState.Checking) {
+                                if (isUpdateAvailable) {
+                                    onDismiss()
+                                    onOpenUpdateSheet()
+                                } else {
+                                    onCheckForUpdates()
+                                }
+                            }
+                            .padding(horizontal = 14.dp, vertical = 14.dp)
+                            .testTag("profile_check_updates_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.SystemUpdate,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = if (isUpdateAvailable) "New Update Ready" else "Check for Updates",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isUpdateAvailable) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = updateSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (updateState is UpdateCheckState.Checking) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = "Check for app updates",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(
+                        thickness = 0.75.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.padding(horizontal = 14.dp)
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Notify me about new updates",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "All books & progress stay intact across updates",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Switch(
+                            checked = updateNotificationsEnabled,
+                            onCheckedChange = onToggleUpdateNotifications,
+                            modifier = Modifier.testTag("profile_update_notifications_switch")
+                        )
+                    }
+                }
+            }
+
             Spacer(Modifier.height(22.dp))
 
-            // 5. Account Action
+            // 6. Account Action
             if (isGuestMode) {
                 if (!signInError.isNullOrBlank()) {
                     Surface(

@@ -31,6 +31,9 @@ import com.example.data.pybook.PyBookVoice
 import com.example.data.pybook.PyBookWork
 import com.example.data.repository.CadenceDataRepository
 import com.example.data.repository.CadenceFirestoreRepository
+import com.example.data.update.AppUpdateInfo
+import com.example.data.update.AppUpdateManager
+import com.example.data.update.UpdateCheckState
 import com.example.ui.theme.ThemeModePreference
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -136,7 +139,8 @@ class CadenceViewModel(
     private val geminiService: GeminiCadenceService = GeminiCadenceService(),
     private val importService: DocumentImportService = DocumentImportService(appContext, geminiService),
     private val catalogService: OpenContentCatalogService = OpenContentCatalogService(importService),
-    private val pyBookClient: PyBookApiClient = PyBookApiClient()
+    private val pyBookClient: PyBookApiClient = PyBookApiClient(),
+    private val appUpdateManager: AppUpdateManager = AppUpdateManager(appContext)
 ) : ViewModel() {
 
     private val voicePrefs = appContext.applicationContext.getSharedPreferences("cadence_voice_prefs", Context.MODE_PRIVATE)
@@ -209,6 +213,17 @@ class CadenceViewModel(
 
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
+
+    private val _updateState = MutableStateFlow<UpdateCheckState>(
+        if (appUpdateManager.isUpdateSourceConfigured) UpdateCheckState.Idle else UpdateCheckState.NotConfigured
+    )
+    val updateState: StateFlow<UpdateCheckState> = _updateState.asStateFlow()
+
+    private val _updateNotificationsEnabled = MutableStateFlow(appUpdateManager.isNotificationsEnabled())
+    val updateNotificationsEnabled: StateFlow<Boolean> = _updateNotificationsEnabled.asStateFlow()
+
+    val currentAppVersionLabel: String
+        get() = "v${appUpdateManager.currentVersionName} (${appUpdateManager.currentVersionCode})"
 
     private val _localThemeOverride = MutableStateFlow<ThemeModePreference?>(null)
 
@@ -284,6 +299,11 @@ class CadenceViewModel(
                 if (savedSpeed != null && savedSpeed in 0.5f..2.5f && !_playerState.value.isPlaying) {
                     _playerState.update { it.copy(playbackSpeed = savedSpeed) }
                 }
+            }
+        }
+        viewModelScope.launch {
+            if (appUpdateManager.shouldRunAutomaticCheck()) {
+                checkForAppUpdates(manual = false)
             }
         }
     }
@@ -1336,6 +1356,61 @@ class CadenceViewModel(
                 Log.e(VM_TAG, "Gemini recommendations failed", e)
                 _aiRefreshState.value = ActionUiState.Error(e.localizedMessage ?: "Failed to generate personalized picks.")
             }
+        }
+    }
+
+    // --- APP AUTO-UPDATES & NOTIFICATIONS ---
+
+    fun checkForAppUpdates(manual: Boolean = true) {
+        if (_updateState.value is UpdateCheckState.Checking) return
+        viewModelScope.launch {
+            _updateState.value = UpdateCheckState.Checking
+            val result = appUpdateManager.checkForUpdates()
+            _updateState.value = result
+            if (manual) {
+                when (result) {
+                    is UpdateCheckState.UpdateAvailable -> {
+                        showToast("Cadence ${result.info.versionName} is ready to install")
+                    }
+                    UpdateCheckState.UpToDate -> {
+                        showToast("Cadence is up to date ($currentAppVersionLabel)")
+                    }
+                    UpdateCheckState.NotConfigured -> {
+                        showToast("Auto-update activates automatically on GitHub main builds")
+                    }
+                    is UpdateCheckState.Error -> {
+                        showToast(result.message)
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    fun dismissUpdateBanner() {
+        val current = _updateState.value as? UpdateCheckState.UpdateAvailable ?: return
+        appUpdateManager.dismissBannerFor(current.info.versionKey)
+        _updateState.value = current.copy(bannerDismissed = true)
+    }
+
+    fun setUpdateNotificationsEnabled(enabled: Boolean) {
+        appUpdateManager.setNotificationsEnabled(enabled)
+        _updateNotificationsEnabled.value = enabled
+        if (enabled) {
+            val available = _updateState.value as? UpdateCheckState.UpdateAvailable
+            if (available != null) {
+                appUpdateManager.maybePostUpdateNotification(available.info)
+            }
+            showToast("Update alerts enabled")
+        } else {
+            showToast("Update alerts muted")
+        }
+    }
+
+    fun openAvailableUpdate(context: Context, info: AppUpdateInfo) {
+        val opened = appUpdateManager.openUpdateLink(context, info)
+        if (!opened) {
+            showToast("Could not open release page right now")
         }
     }
 

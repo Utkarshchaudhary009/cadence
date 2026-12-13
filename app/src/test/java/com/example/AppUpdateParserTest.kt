@@ -1,0 +1,93 @@
+package com.example
+
+import com.example.data.update.AppUpdateParser
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class AppUpdateParserTest {
+
+    @Test
+    fun parseManifestJson_readsValidCiManifest() {
+        val raw = """
+            {
+              "versionCode": 105,
+              "versionName": "1.0.5",
+              "tagName": "v1.0.5",
+              "publishedAt": "2026-12-13T04:00:00Z",
+              "preserveData": true,
+              "releasePageUrl": "https://github.com/acme/cadence/releases/tag/v1.0.5",
+              "downloadUrl": "https://github.com/acme/cadence/releases/download/v1.0.5/cadence-v1.0.5-release.apk",
+              "releaseNotes": "- Improved chapter sync\n- Faster voice previews"
+            }
+        """.trimIndent()
+
+        val info = AppUpdateParser.parseManifestJson(raw)
+        assertNotNull(info)
+        assertEquals(105, info!!.versionCode)
+        assertEquals("1.0.5", info.versionName)
+        assertTrue(info.preserveData)
+        assertEquals(
+            "https://github.com/acme/cadence/releases/tag/v1.0.5",
+            info.preferredOpenUrl
+        )
+    }
+
+    @Test
+    fun parseManifestJson_rejectsInsecureHttpUrls() {
+        val raw = """
+            {
+              "versionCode": 106,
+              "versionName": "1.0.6",
+              "releasePageUrl": "http://insecure.example.com/release",
+              "downloadUrl": "http://insecure.example.com/app.apk"
+            }
+        """.trimIndent()
+
+        assertNull(AppUpdateParser.parseManifestJson(raw))
+    }
+
+    @Test
+    fun parseGitHubReleaseJson_extractsVersionApkAndBuildNumber() {
+        val raw = """
+            {
+              "tag_name": "v1.0.12",
+              "draft": false,
+              "html_url": "https://github.com/acme/cadence/releases/tag/v1.0.12",
+              "published_at": "2026-12-13T05:00:00Z",
+              "body": "### Cadence 1.0.12 (Build 112)\nZero data loss update.",
+              "assets": [
+                {
+                  "name": "cadence-v1.0.12-release.apk",
+                  "browser_download_url": "https://github.com/acme/cadence/releases/download/v1.0.12/cadence-v1.0.12-release.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val info = AppUpdateParser.parseGitHubReleaseJson(raw)
+        assertNotNull(info)
+        assertEquals(112, info!!.versionCode)
+        assertEquals("1.0.12", info.versionName)
+        assertEquals(
+            "https://github.com/acme/cadence/releases/download/v1.0.12/cadence-v1.0.12-release.apk",
+            info.downloadUrl
+        )
+    }
+
+    @Test
+    fun isNewerVersion_handlesVersionCodeAndSemverAccurately() {
+        assertTrue(AppUpdateParser.isNewerVersion(101, "1.0.1", 1, "1.0.0"))
+        assertFalse(AppUpdateParser.isNewerVersion(101, "1.0.1", 101, "1.0.1"))
+        assertFalse(AppUpdateParser.isNewerVersion(100, "1.0.0", 101, "1.0.1"))
+        assertTrue(AppUpdateParser.isNewerVersion(0, "1.2.0", 1, "1.0.9"))
+        assertTrue(AppUpdateParser.isNewerVersion(0, "v1.0.10", 1, "1.0.2"))
+        assertFalse(AppUpdateParser.isNewerVersion(0, "1.0.0", 1, "1.0.0"))
+    }
+}

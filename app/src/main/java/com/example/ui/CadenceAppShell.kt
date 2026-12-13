@@ -1,6 +1,12 @@
 package com.example.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -67,8 +73,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.local.LocalGuestRepository
+import com.example.data.update.UpdateCheckState
 import com.example.firebase.onGoogleSignInClicked
 import com.example.firebase.signOutUser
+import com.example.ui.components.AppUpdateBanner
+import com.example.ui.components.AppUpdateBottomSheet
 import com.example.ui.components.FloatingMiniPlayer
 import com.example.ui.screens.DiscoverCatalogScreen
 import com.example.ui.screens.ImportContentBottomSheet
@@ -145,14 +154,26 @@ fun AuthenticatedCadenceApp(
     val catalogActionState by viewModel.catalogActionState.collectAsStateWithLifecycle()
     val aiBriefState by viewModel.aiBriefState.collectAsStateWithLifecycle()
     val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val updateNotificationsEnabled by viewModel.updateNotificationsEnabled.collectAsStateWithLifecycle()
 
     var selectedTab by rememberSaveable(uid) { mutableIntStateOf(0) } // 0=Library, 1=Discover, 2=Saved
     var isPlayerFullScreen by rememberSaveable(uid) { mutableStateOf(false) }
     var showImportSheet by remember { mutableStateOf(false) }
     var showProfileSheet by remember { mutableStateOf(false) }
     var showVoicePickerSheet by remember { mutableStateOf(false) }
+    var showUpdateSheet by remember { mutableStateOf(false) }
     var isUpgradingGuestAuth by remember { mutableStateOf(false) }
     var guestSignInError by remember { mutableStateOf<String?>(null) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        viewModel.setUpdateNotificationsEnabled(true)
+        if (!granted) {
+            viewModel.showToast("In-app update banners remain active even with system notifications off")
+        }
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -324,6 +345,20 @@ fun AuthenticatedCadenceApp(
                                             color = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
                                     }
+                                }
+                            }
+
+                            // Play-policy-compliant in-app update banner when a newer release is available
+                            val availableUpdate = updateState as? UpdateCheckState.UpdateAvailable
+                            AnimatedVisibility(
+                                visible = availableUpdate != null && !availableUpdate.bannerDismissed
+                            ) {
+                                if (availableUpdate != null) {
+                                    AppUpdateBanner(
+                                        info = availableUpdate.info,
+                                        onOpenUpdateSheet = { showUpdateSheet = true },
+                                        onDismiss = { viewModel.dismissUpdateBanner() }
+                                    )
                                 }
                             }
 
@@ -517,6 +552,26 @@ fun AuthenticatedCadenceApp(
                 isGuestMode = isGuestMode,
                 isSigningIn = isUpgradingGuestAuth,
                 signInError = guestSignInError,
+                currentAppVersionLabel = viewModel.currentAppVersionLabel,
+                updateState = updateState,
+                updateNotificationsEnabled = updateNotificationsEnabled,
+                onCheckForUpdates = { viewModel.checkForAppUpdates(manual = true) },
+                onOpenUpdateSheet = { showUpdateSheet = true },
+                onToggleUpdateNotifications = { enabled ->
+                    if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val hasPerm = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.POST_NOTIFICATIONS
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (!hasPerm) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            viewModel.setUpdateNotificationsEnabled(true)
+                        }
+                    } else {
+                        viewModel.setUpdateNotificationsEnabled(enabled)
+                    }
+                },
                 onSelectThemeMode = { mode -> viewModel.setThemeMode(mode) },
                 onOpenVoicePicker = { showVoicePickerSheet = true },
                 onSignInWithGoogle = {
@@ -574,6 +629,20 @@ fun AuthenticatedCadenceApp(
                     showVoicePickerSheet = false
                 },
                 onDismiss = { showVoicePickerSheet = false }
+            )
+        }
+
+        // --- APP UPDATE DETAILS & SAFE UPGRADE SHEET ---
+        val pendingUpdate = updateState as? UpdateCheckState.UpdateAvailable
+        if (showUpdateSheet && pendingUpdate != null) {
+            AppUpdateBottomSheet(
+                info = pendingUpdate.info,
+                currentVersionLabel = viewModel.currentAppVersionLabel,
+                onInstallUpdate = {
+                    showUpdateSheet = false
+                    viewModel.openAvailableUpdate(context, pendingUpdate.info)
+                },
+                onDismiss = { showUpdateSheet = false }
             )
         }
     }

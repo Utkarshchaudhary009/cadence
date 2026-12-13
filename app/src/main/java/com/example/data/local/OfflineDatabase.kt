@@ -10,6 +10,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.model.AiRecommendation
 import com.example.data.model.AudioBookmark
 import com.example.data.model.AudioChapter
@@ -224,6 +226,116 @@ abstract class CadenceOfflineDatabase : RoomDatabase() {
     abstract fun guestModeDao(): GuestModeDao
 
     companion object {
+        const val DATABASE_NAME = "cadence_offline_cache.db"
+
+        /**
+         * v1 -> v2: Non-destructively adds coverImageUrl to offline_audio_items.
+         */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                var hasCoverImageUrl = false
+                db.query("PRAGMA table_info(`offline_audio_items`)").use { cursor ->
+                    val nameIdx = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) {
+                        if (nameIdx >= 0 && cursor.getString(nameIdx) == "coverImageUrl") {
+                            hasCoverImageUrl = true
+                            break
+                        }
+                    }
+                }
+                if (!hasCoverImageUrl) {
+                    db.execSQL("ALTER TABLE `offline_audio_items` ADD COLUMN `coverImageUrl` TEXT")
+                }
+            }
+        }
+
+        /**
+         * v2 -> v3: Non-destructively adds guest mode tables while keeping all existing offline items intact.
+         */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `guest_profiles` (
+                        `userId` TEXT NOT NULL,
+                        `displayName` TEXT NOT NULL,
+                        `themeMode` TEXT NOT NULL,
+                        `defaultSpeed` REAL NOT NULL,
+                        `totalMinutesListened` INTEGER NOT NULL,
+                        `listeningStreakDays` INTEGER NOT NULL,
+                        `favoriteTopicsJson` TEXT NOT NULL,
+                        `updatedAtMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`userId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `guest_library_items` (
+                        `id` TEXT NOT NULL,
+                        `userId` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `author` TEXT NOT NULL,
+                        `sourceType` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `accentKey` TEXT NOT NULL,
+                        `coverKey` TEXT NOT NULL,
+                        `chaptersJson` TEXT NOT NULL,
+                        `currentChapterIndex` INTEGER NOT NULL,
+                        `currentSentenceIndex` INTEGER NOT NULL,
+                        `progressFraction` REAL NOT NULL,
+                        `estimatedMinutes` INTEGER NOT NULL,
+                        `rating` REAL NOT NULL,
+                        `summary` TEXT,
+                        `sourceUrl` TEXT,
+                        `coverImageUrl` TEXT,
+                        `createdAtMillis` INTEGER NOT NULL,
+                        `updatedAtMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `guest_bookmarks` (
+                        `id` TEXT NOT NULL,
+                        `userId` TEXT NOT NULL,
+                        `itemId` TEXT NOT NULL,
+                        `itemTitle` TEXT NOT NULL,
+                        `chapterIndex` INTEGER NOT NULL,
+                        `chapterTitle` TEXT NOT NULL,
+                        `sentenceIndex` INTEGER NOT NULL,
+                        `excerpt` TEXT NOT NULL,
+                        `note` TEXT,
+                        `createdAtMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `guest_recommendations` (
+                        `id` TEXT NOT NULL,
+                        `userId` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `author` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `reason` TEXT NOT NULL,
+                        `estimatedMinutes` INTEGER NOT NULL,
+                        `accentKey` TEXT NOT NULL,
+                        `coverKey` TEXT NOT NULL,
+                        `sampleBody` TEXT NOT NULL,
+                        `catalogMatchId` TEXT,
+                        `createdAtMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+
         @Volatile
         private var INSTANCE: CadenceOfflineDatabase? = null
 
@@ -232,8 +344,9 @@ abstract class CadenceOfflineDatabase : RoomDatabase() {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     CadenceOfflineDatabase::class.java,
-                    "cadence_offline_cache.db"
-                ).fallbackToDestructiveMigration(dropAllTables = true)
+                    DATABASE_NAME
+                )
+                    .addMigrations(*ALL_MIGRATIONS)
                     .build()
                     .also { INSTANCE = it }
             }

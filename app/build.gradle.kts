@@ -16,8 +16,25 @@ android {
     applicationId = "com.aistudio.cadence.kqvxrm"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+
+    val ciVersionCode = (project.findProperty("APP_VERSION_CODE") as String?)?.toIntOrNull()
+      ?: System.getenv("APP_VERSION_CODE")?.toIntOrNull()
+      ?: 1
+    val ciVersionName = (project.findProperty("APP_VERSION_NAME") as String?)?.takeIf { it.isNotBlank() }
+      ?: System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() }
+      ?: "1.0.0"
+    val updateRepo = (project.findProperty("CADENCE_UPDATE_REPO") as String?)?.trim()
+      ?: System.getenv("CADENCE_UPDATE_REPO")?.trim()
+      ?: ""
+    val updateManifestUrl = (project.findProperty("CADENCE_UPDATE_MANIFEST_URL") as String?)?.trim()
+      ?: System.getenv("CADENCE_UPDATE_MANIFEST_URL")?.trim()
+      ?: ""
+
+    versionCode = ciVersionCode
+    versionName = ciVersionName
+
+    buildConfigField("String", "UPDATE_REPO", "\"${updateRepo.replace("\"", "\\\"")}\"")
+    buildConfigField("String", "UPDATE_MANIFEST_URL", "\"${updateManifestUrl.replace("\"", "\\\"")}\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
