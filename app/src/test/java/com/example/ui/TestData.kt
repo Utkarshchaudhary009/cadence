@@ -22,6 +22,14 @@ import com.example.ui.viewmodel.SleepTimerOption
  */
 object TestData {
 
+    val SENTENCES = listOf(
+        "Stillness is the pause between the notes.",
+        "It is where the music lives.",
+        "We travel not to escape life.",
+        "We travel so life does not escape us.",
+        "Attention is the rarest form of generosity."
+    )
+
     fun document(
         id: String = "doc-1",
         title: String = "The Art of Stillness",
@@ -29,7 +37,7 @@ object TestData {
         sourceType: SourceType = SourceType.BOOK,
         progressFraction: Double = 0.35,
         chapters: List<AudioChapter> = listOf(
-            AudioChapter("Introduction", "Stillness is the pause between the notes. It is where the music lives."),
+            AudioChapter("Introduction", SENTENCES.joinToString(" ")),
             AudioChapter("Chapter Two", "We travel not to escape life but so life does not escape us.")
         ),
         estimatedMinutes: Int = 42
@@ -55,8 +63,8 @@ object TestData {
         itemTitle: String = "The Art of Stillness",
         chapterIndex: Int = 0,
         chapterTitle: String = "Introduction",
-        sentenceIndex: Int = 2,
-        excerpt: String = "Stillness is the pause between the notes."
+        sentenceIndex: Int = 0,
+        excerpt: String = SENTENCES[0]
     ) = AudioBookmark(
         id = id,
         userId = "guest-user",
@@ -193,18 +201,13 @@ object TestData {
 
     fun playerState(
         document: AudioDocument = document(),
-        sentences: List<String> = listOf(
-            "Stillness is the pause between the notes.",
-            "It is where the music lives.",
-            "We travel not to escape life.",
-            "We travel so life does not escape us.",
-            "Attention is the rarest form of generosity."
-        ),
+        sentences: List<String> = SENTENCES,
         sentenceIndex: Int = 1,
         chapterIndex: Int = 0,
         isPlaying: Boolean = true,
         lyricsMode: LyricsDisplayMode = LyricsDisplayMode.COVER_AND_LYRICS,
         sleepTimerOption: SleepTimerOption = SleepTimerOption.OFF,
+        sleepTimerRemainingSeconds: Int? = null,
         playbackSpeed: Float = 1.0f
     ) = PlayerUiState(
         document = document,
@@ -218,6 +221,7 @@ object TestData {
         voiceName = "Heart",
         voiceAccent = "American",
         sleepTimerOption = sleepTimerOption,
+        sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
         lyricsMode = lyricsMode
     )
 }

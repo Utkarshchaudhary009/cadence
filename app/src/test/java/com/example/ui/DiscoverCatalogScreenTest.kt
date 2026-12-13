@@ -1,5 +1,7 @@
 package com.example.ui
 
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -44,7 +46,8 @@ class DiscoverCatalogScreenTest {
         categories: List<PyBookCategory> = listOf(TestData.pyBookCategory()),
         wikipedia: DataUiState<List<WikipediaArticleItem>> = DataUiState.Success(listOf(TestData.wikipediaArticle())),
         rss: DataUiState<List<RssFeedItem>> = DataUiState.Success(listOf(TestData.rssItem())),
-        catalogAction: ActionUiState = ActionUiState.Idle
+        catalogAction: ActionUiState = ActionUiState.Idle,
+        catalogActionState: MutableState<ActionUiState>? = null
     ) {
         compose.setContent {
             CadenceTheme {
@@ -53,7 +56,7 @@ class DiscoverCatalogScreenTest {
                     pyBookCategories = categories,
                     wikipediaState = wikipedia,
                     rssState = rss,
-                    catalogActionState = catalogAction,
+                    catalogActionState = catalogActionState?.value ?: catalogAction,
                     onEnsurePyBookLoaded = { ensureBooks++ },
                     onLoadPyBook = { q, c -> bookLoads += q to c },
                     onEnsureWikipediaLoaded = { ensureWiki++ },
@@ -63,7 +66,9 @@ class DiscoverCatalogScreenTest {
                     onImportPyBookWork = { _, brief, _ -> imports += CatalogImport("work", brief) },
                     onImportWikipediaArticle = { _, brief, _ -> imports += CatalogImport("wiki", brief) },
                     onImportRssArticle = { _, brief, _ -> imports += CatalogImport("rss", brief) },
-                    onClearCatalogActionError = {}
+                    onClearCatalogActionError = {
+                        catalogActionState?.value = ActionUiState.Idle
+                    }
                 )
             }
         }
@@ -138,6 +143,14 @@ class DiscoverCatalogScreenTest {
     }
 
     @Test
+    fun deepDives_emptyStateExplainsHowToRecover() {
+        render(wikipedia = DataUiState.Success(emptyList()))
+
+        compose.onNodeWithTag("discover_channel_1").performClick()
+        compose.onNodeWithText("No deep dives found").assertIsDisplayed()
+    }
+
+    @Test
     fun feedsChannel_loadsCategoriesRefreshesAndImports() {
         render()
 
@@ -170,9 +183,12 @@ class DiscoverCatalogScreenTest {
 
     @Test
     fun previewSheet_surfacesImportErrors() {
-        render(catalogAction = ActionUiState.Error("This edition could not be extracted"))
+        val actionState = mutableStateOf<ActionUiState>(ActionUiState.Idle)
+        render(catalogActionState = actionState)
 
         compose.onNodeWithTag("pybook_work_pb-1").performClick()
+        actionState.value = ActionUiState.Error("This edition could not be extracted")
+        compose.waitForIdle()
         compose.onNodeWithText("This edition could not be extracted").assertIsDisplayed()
         compose.onNodeWithTag("discover_ai_brief_cta").performClick()
         assertEquals(CatalogImport("work", true), imports.single())
@@ -180,10 +196,17 @@ class DiscoverCatalogScreenTest {
 
     @Test
     fun previewSheet_showsBusyThenErrorFeedback() {
-        render(catalogAction = ActionUiState.Loading("Preparing chapters from Project Gutenberg…"))
+        val actionState = mutableStateOf<ActionUiState>(ActionUiState.Idle)
+        render(catalogActionState = actionState)
 
         compose.onNodeWithTag("pybook_work_pb-1").performClick()
+        actionState.value = ActionUiState.Loading("Preparing chapters from Project Gutenberg…")
+        compose.waitForIdle()
         compose.onNodeWithText("Preparing chapters from Project Gutenberg…").assertIsDisplayed()
         assertTrue(imports.isEmpty())
+
+        actionState.value = ActionUiState.Error("This edition could not be extracted")
+        compose.waitForIdle()
+        compose.onNodeWithText("This edition could not be extracted").assertIsDisplayed()
     }
 }

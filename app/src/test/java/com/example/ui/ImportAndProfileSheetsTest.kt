@@ -32,14 +32,13 @@ class ImportAndProfileSheetsTest {
     private val webUrls = mutableListOf<String>()
     private val pasted = mutableListOf<Triple<String, String, String>>()
     private var clearedErrors = 0
-    private var dismissed = 0
 
     private fun renderImport(state: ActionUiState = ActionUiState.Idle) {
         compose.setContent {
             CadenceTheme {
                 ImportContentBottomSheet(
                     importState = state,
-                    onDismiss = { dismissed++ },
+                    onDismiss = {},
                     onImportWebUrl = { webUrls += it },
                     onImportDeviceUri = {},
                     onImportPastedText = { t, a, b -> pasted += Triple(t, a, b) },

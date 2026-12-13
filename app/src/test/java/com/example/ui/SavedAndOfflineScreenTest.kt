@@ -30,6 +30,8 @@ class SavedAndOfflineScreenTest {
     private val removed = mutableListOf<AudioDocument>()
     private val jumps = mutableListOf<Triple<String, Int, Int>>()
     private val deletedBookmarks = mutableListOf<String>()
+    private var discoverClicks = 0
+    private var importClicks = 0
 
     private fun render(
         offline: List<OfflineDownloadInfo> = emptyList(),
@@ -45,7 +47,9 @@ class SavedAndOfflineScreenTest {
                     onPlayOfflineDocument = { played += it },
                     onRemoveOfflineDownload = { removed += it },
                     onJumpToBookmark = { doc, ch, se -> jumps += Triple(doc.id, ch, se) },
-                    onDeleteBookmark = { deletedBookmarks += it }
+                    onDeleteBookmark = { deletedBookmarks += it },
+                    onOpenDiscover = { discoverClicks++ },
+                    onOpenImport = { importClicks++ }
                 )
             }
         }
@@ -56,8 +60,17 @@ class SavedAndOfflineScreenTest {
         render()
 
         compose.onNodeWithText("No offline downloads yet").assertIsDisplayed()
+        compose.onNodeWithText("Browse free books").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Add a document").assertIsDisplayed().performClick()
+        assertEquals(1, discoverClicks)
+        assertEquals(1, importClicks)
+
         compose.onNodeWithTag("saved_segment_1").performClick()
         compose.onNodeWithText("No saved passages yet").assertIsDisplayed()
+        compose.onNodeWithText("Browse free books").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Add a document").assertIsDisplayed().performClick()
+        assertEquals(2, discoverClicks)
+        assertEquals(2, importClicks)
     }
 
     @Test
@@ -82,7 +95,7 @@ class SavedAndOfflineScreenTest {
         compose.onNodeWithTag("saved_segment_1").performClick()
         compose.onNodeWithText("“Stillness is the pause between the notes.”").assertIsDisplayed()
         compose.onNodeWithTag("bookmark_card_bm-1").performClick()
-        assertEquals(Triple("doc-1", 0, 2), jumps.single())
+        assertEquals(Triple("doc-1", 0, 0), jumps.single())
 
         compose.onAllNodesWithContentDescription("Delete highlight")[0].performClick()
         assertEquals(listOf("bm-1"), deletedBookmarks)

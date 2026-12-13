@@ -111,13 +111,27 @@ data class PlayerUiState(
         get() = document?.chapters?.size ?: 0
 
     val elapsedSeconds: Int
-        get() = TextSegmenter.estimateElapsedSeconds(sentences, sentenceIndex, playbackSpeed)
+        get() = TextSegmenter.estimateElapsedSeconds(sentences, sentenceIndex + 1, playbackSpeed)
 
     val totalSeconds: Int
         get() = TextSegmenter.estimateDurationSeconds(sentences, playbackSpeed)
 
+    /** Fraction of the current chapter that has been spoken, reaching 1 at the final sentence. */
     val chapterProgress: Float
-        get() = if (sentences.isEmpty()) 0f else (sentenceIndex.toFloat() / sentences.size.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+        get() = if (sentences.isEmpty()) 0f
+        else ((sentenceIndex + 1).toFloat() / sentences.size.toFloat()).coerceIn(0f, 1f)
+
+    /** Whole-book progress weighted by chapter length, consistent across player and library. */
+    val overallBookProgress: Float
+        get() {
+            val doc = document ?: return chapterProgress
+            return TextSegmenter.wholeBookProgress(
+                chapters = doc.chapters,
+                chapterIndex = chapterIndex,
+                chapterProgress = chapterProgress,
+                currentChapterWords = sentences.sumOf { TextSegmenter.countWords(it) }
+            )
+        }
 }
 
 class CadenceViewModel(
@@ -670,12 +684,15 @@ class CadenceViewModel(
         val doc = state.document ?: return
         if (doc.id.isBlank()) return
 
-        val chapterCount = doc.chapters.size.coerceAtLeast(1)
         val overallProgress = if (completed) {
             1.0
         } else {
-            val chapterFrac = if (state.sentences.isEmpty()) 0.0 else state.sentenceIndex.toDouble() / state.sentences.size.toDouble()
-            ((state.chapterIndex.toDouble() + chapterFrac) / chapterCount.toDouble()).coerceIn(0.0, 1.0)
+            TextSegmenter.wholeBookProgress(
+                chapters = doc.chapters,
+                chapterIndex = state.chapterIndex,
+                chapterProgress = state.chapterProgress,
+                currentChapterWords = state.sentences.sumOf { TextSegmenter.countWords(it) }
+            ).toDouble()
         }
 
         viewModelScope.launch {

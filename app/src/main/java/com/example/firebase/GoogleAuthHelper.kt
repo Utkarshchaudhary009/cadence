@@ -31,7 +31,7 @@ private const val DEFAULT_WEB_CLIENT_ID_RES = "default_web_client_id"
  * `google-services.json` is omitted locally, while still picking up the generated
  * resource automatically once `google-services.json` is provided.
  */
-private fun resolveDefaultWebClientId(context: Context): String? {
+internal fun resolveDefaultWebClientId(context: Context): String? {
     val resId = context.resources.getIdentifier(
         DEFAULT_WEB_CLIENT_ID_RES,
         "string",
@@ -105,13 +105,14 @@ fun onGoogleSignInClicked(
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     scope: CoroutineScope,
-    onAuthCancelled: () -> Unit = {}
+    onAuthCancelled: () -> Unit = {},
+    clientIdResolver: (Context) -> String? = ::resolveDefaultWebClientId
 ) {
     val activity = context.findActivity() ?: run {
         onAuthError("Unable to launch Google Sign-In without an Activity context.")
         return
     }
-    val clientId = resolveDefaultWebClientId(context) ?: run {
+    val clientId = clientIdResolver(context) ?: run {
         onAuthError("Google Sign-In configuration missing: default_web_client_id not found.")
         return
     }

@@ -49,7 +49,8 @@ class SignInScreenTest {
             CadenceTheme {
                 SignInScreen(
                     onAuthSuccess = { authSuccesses++ },
-                    onSkipSignIn = { skips++ }
+                    onSkipSignIn = { skips++ },
+                    clientIdResolver = { null }
                 )
             }
         }

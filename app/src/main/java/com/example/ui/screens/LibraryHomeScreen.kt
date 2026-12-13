@@ -241,7 +241,7 @@ fun LibraryHomeScreen(
                 ContinueListeningCard(
                     document = continueDoc,
                     isPlayingNow = isCurrentlyLoaded && playerState.isPlaying,
-                    progressFraction = if (isCurrentlyLoaded) playerState.chapterProgress else continueDoc.progressFraction.toFloat(),
+                    progressFraction = if (isCurrentlyLoaded) playerState.overallBookProgress else continueDoc.progressFraction.toFloat(),
                     onPlayClick = {
                         if (isCurrentlyLoaded) onResumeActivePlayer() else onOpenDocument(continueDoc)
                     }
@@ -283,7 +283,10 @@ fun LibraryHomeScreen(
         item {
             when (libraryState) {
                 is DataUiState.Loading -> {
-                    EditorialListSkeleton(count = 3)
+                    EditorialListSkeleton(
+                        count = 3,
+                        modifier = Modifier.testTag("library_skeleton")
+                    )
                 }
 
                 is DataUiState.Error -> {
@@ -625,9 +628,16 @@ private fun ContinueListeningCard(
                 )
                 Spacer(Modifier.height(2.dp))
                 val pct = (progressFraction.coerceIn(0f, 1f) * 100).roundToInt()
-                val remainingMin = ((1f - progressFraction.coerceIn(0f, 1f)) * document.estimatedMinutes).roundToInt().coerceAtLeast(1)
+                val finished = progressFraction >= 0.999f
+                val remainingMin = ((1f - progressFraction.coerceIn(0f, 1f)) * document.estimatedMinutes)
+                    .roundToInt()
+                    .coerceAtLeast(0)
                 Text(
-                    text = if (pct > 0) "${document.author} · $pct% · $remainingMin min left" else "${document.author} · ${document.estimatedMinutes} min",
+                    text = when {
+                        finished -> "${document.author} · Finished"
+                        pct > 0 -> "${document.author} · $pct% · $remainingMin min left"
+                        else -> "${document.author} · ${document.estimatedMinutes} min"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -720,10 +730,15 @@ private fun LibraryHeroCard(
             }
             val progress = document.progressFraction.toFloat().coerceIn(0f, 1f)
             val pct = (progress * 100).roundToInt()
-            val remainingMin = ((1f - progress) * document.estimatedMinutes).roundToInt().coerceAtLeast(1)
+            val finished = progress >= 0.999f
+            val remainingMin = ((1f - progress) * document.estimatedMinutes).roundToInt().coerceAtLeast(0)
             Spacer(Modifier.height(6.dp))
             Text(
-                text = if (pct > 0) "$pct% · $remainingMin min left" else "Not started · ${document.estimatedMinutes} min",
+                text = when {
+                    finished -> "Finished · ${document.estimatedMinutes} min"
+                    pct > 0 -> "$pct% · $remainingMin min left"
+                    else -> "Not started · ${document.estimatedMinutes} min"
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.9f),
                 maxLines = 1,

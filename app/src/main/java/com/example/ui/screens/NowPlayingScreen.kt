@@ -140,9 +140,7 @@ fun NowPlayingScreen(
     val isFullLyrics = playerState.lyricsMode == LyricsDisplayMode.FULL_SCREEN_LYRICS
     val lyricsListState = rememberLazyListState()
     val chapterCount = doc.chapters.size.coerceAtLeast(1)
-    val overallBookProgress = remember(playerState.chapterIndex, playerState.chapterProgress, chapterCount) {
-        ((playerState.chapterIndex + playerState.chapterProgress.coerceIn(0f, 1f)) / chapterCount).coerceIn(0f, 1f)
-    }
+    val overallBookProgress = playerState.overallBookProgress
     val remainingChapterSeconds = (playerState.totalSeconds - playerState.elapsedSeconds).coerceAtLeast(0)
 
     // Spotify-lyrics style smooth auto-centering when the spoken sentence advances
@@ -630,7 +628,10 @@ fun NowPlayingScreen(
                     playerState.sleepTimerOption == SleepTimerOption.END_OF_CHAPTER -> "Ch. end"
                     else -> "Sleep"
                 }
-                val voiceLabel = "Voice"
+                val voiceLabel = when {
+                    playerState.isUsingOfflineVoice -> "Offline"
+                    else -> playerState.voiceName.ifBlank { "Voice" }
+                }
 
                 Row(
                     modifier = Modifier

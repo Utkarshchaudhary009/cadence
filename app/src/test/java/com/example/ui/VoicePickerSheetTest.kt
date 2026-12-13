@@ -28,7 +28,7 @@ class VoicePickerSheetTest {
     private var ensures = 0
     private var retries = 0
     private val previewed = mutableListOf<String>()
-    private var stopPreviews = 0
+    private val voiceEvents = mutableListOf<String>()
     private val selected = mutableListOf<String>()
     private var dismissed = 0
 
@@ -43,8 +43,11 @@ class VoicePickerSheetTest {
                     onEnsureVoicesLoaded = { ensures++ },
                     onRetryLoadVoices = { retries++ },
                     onPreviewVoice = { previewed += it.id },
-                    onStopPreview = { stopPreviews++ },
-                    onSelectVoice = { selected += it.id },
+                    onStopPreview = { voiceEvents += "stop" },
+                    onSelectVoice = {
+                        voiceEvents += "select"
+                        selected += it.id
+                    },
                     onDismiss = { dismissed++ }
                 )
             }
@@ -115,7 +118,7 @@ class VoicePickerSheetTest {
         render(DataUiState.Success(listOf(TestData.voice())))
 
         compose.onNodeWithTag("voice_card_af_heart").performClick()
-        assertEquals(1, stopPreviews)
+        assertEquals(listOf("stop", "select"), voiceEvents)
         assertEquals(listOf("af_heart"), selected)
         assertTrue(dismissed == 0)
     }

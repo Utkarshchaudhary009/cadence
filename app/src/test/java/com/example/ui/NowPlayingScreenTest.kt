@@ -3,6 +3,7 @@ package com.example.ui
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -166,8 +167,17 @@ class NowPlayingScreenTest {
         val state = TestData.playerState(sentenceIndex = 2)
         render(state = state, bookmarks = listOf(TestData.bookmark(sentenceIndex = 2)))
 
+        compose.onNodeWithContentDescription("Remove highlight").assertIsDisplayed()
         compose.onNodeWithTag("player_bookmark_button").performClick()
         assertEquals(1, bookmarkClicks)
+    }
+
+    @Test
+    fun unbookmarkedSentence_exposesSaveRibbonIcon() {
+        render(state = TestData.playerState(sentenceIndex = 2))
+
+        compose.onNodeWithContentDescription("Save highlight").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Remove highlight").assertDoesNotExist()
     }
 
     @Test
@@ -208,7 +218,7 @@ class NowPlayingScreenTest {
     @Test
     fun singleChapterDocument_hidesChapterSelector() {
         val single = TestData.document(chapters = listOf(com.example.data.model.AudioChapter("Only", "One chapter body.")))
-        render(state = TestData.playerState(document = single))
+        render(state = TestData.playerState(document = single, sentences = listOf("One chapter body."), sentenceIndex = 0))
 
         compose.onNodeWithTag("player_chapter_header").performClick()
         compose.onNodeWithText("Chapter Two").assertDoesNotExist()
@@ -222,11 +232,12 @@ class NowPlayingScreenTest {
         render(
             state = TestData.playerState(
                 playbackSpeed = 1.5f,
-                sleepTimerOption = SleepTimerOption.FIVE_MIN
+                sleepTimerOption = SleepTimerOption.FIVE_MIN,
+                sleepTimerRemainingSeconds = 300
             )
         )
 
         compose.onNodeWithText("1.5x").assertIsDisplayed()
-        compose.onNodeWithText("Sleep").assertIsDisplayed()
+        compose.onNodeWithText("5:00").assertIsDisplayed()
     }
 }

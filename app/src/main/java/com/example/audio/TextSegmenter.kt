@@ -63,6 +63,34 @@ object TextSegmenter {
         return max(1, (totalWords / 160.0).roundToInt())
     }
 
+    /**
+     * Whole-book progress that weights each chapter by its word count instead of
+     * assuming every chapter is the same length. [currentChapterWords] lets callers
+     * pass the exact word count of the active chapter's narration script so the
+     * estimate stays accurate even before the chapter body has been fully parsed.
+     */
+    fun wholeBookProgress(
+        chapters: List<AudioChapter>,
+        chapterIndex: Int,
+        chapterProgress: Float,
+        currentChapterWords: Int? = null
+    ): Float {
+        if (chapters.isEmpty()) return chapterProgress.coerceIn(0f, 1f)
+        val safeIndex = chapterIndex.coerceIn(0, chapters.lastIndex)
+        val weights = chapters.mapIndexed { index, chapter ->
+            val words = if (index == safeIndex && currentChapterWords != null && currentChapterWords > 0) {
+                currentChapterWords
+            } else {
+                countWords(chapter.body)
+            }
+            words.coerceAtLeast(1)
+        }
+        val total = weights.sum().coerceAtLeast(1)
+        val completedWords = weights.take(safeIndex).sum()
+        val currentWords = weights[safeIndex] * chapterProgress.coerceIn(0f, 1f)
+        return ((completedWords + currentWords) / total.toFloat()).coerceIn(0f, 1f)
+    }
+
     fun formatTime(totalSeconds: Int): String {
         val safe = totalSeconds.coerceAtLeast(0)
         val mins = safe / 60
@@ -114,6 +142,6 @@ object TextSegmenter {
         return chapters.take(40)
     }
 
-    private fun countWords(text: String): Int =
+    fun countWords(text: String): Int =
         text.trim().split(Regex("\\s+")).count { it.isNotBlank() }
 }

@@ -6,9 +6,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -63,9 +65,9 @@ fun SavedAndOfflineScreen(
     onRemoveOfflineDownload: (AudioDocument) -> Unit,
     onJumpToBookmark: (AudioDocument, Int, Int) -> Unit,
     onDeleteBookmark: (String) -> Unit,
+    modifier: Modifier = Modifier,
     onOpenDiscover: () -> Unit = {},
-    onOpenImport: () -> Unit = {},
-    modifier: Modifier = Modifier
+    onOpenImport: () -> Unit = {}
 ) {
     var selectedSegment by remember { mutableIntStateOf(0) } // 0 = Offline, 1 = Highlights
 
@@ -111,9 +113,9 @@ fun SavedAndOfflineScreen(
                     icon = Icons.Outlined.CloudDownload,
                     title = stringResource(R.string.empty_offline_title),
                     subtitle = stringResource(R.string.empty_offline_body),
-                    primaryLabel = "Browse free books",
+                    primaryLabel = stringResource(R.string.empty_action_browse_free_books),
                     onPrimary = onOpenDiscover,
-                    secondaryLabel = "Add a document",
+                    secondaryLabel = stringResource(R.string.empty_action_add_document),
                     onSecondary = onOpenImport
                 )
             } else {
@@ -178,7 +180,7 @@ fun SavedAndOfflineScreen(
                                             "${(info.sizeBytes / 1024).coerceAtLeast(1)} KB"
                                         }
                                         Text(
-                                            text = "${info.document.chapters.size} chapters · $sizeLabel · Downloaded",
+                                            text = "${info.document.chapters.size} chapters · $sizeLabel · ${stringResource(R.string.offline_status_downloaded)}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.secondary
                                         )
@@ -207,9 +209,9 @@ fun SavedAndOfflineScreen(
                     icon = Icons.Outlined.BookmarkBorder,
                     title = stringResource(R.string.empty_bookmarks_title),
                     subtitle = stringResource(R.string.empty_bookmarks_body),
-                    primaryLabel = "Browse free books",
+                    primaryLabel = stringResource(R.string.empty_action_browse_free_books),
                     onPrimary = onOpenDiscover,
-                    secondaryLabel = "Add a document",
+                    secondaryLabel = stringResource(R.string.empty_action_add_document),
                     onSecondary = onOpenImport
                 )
             } else {
@@ -262,11 +264,15 @@ fun SavedAndOfflineScreen(
                                 }
 
                                 // Editorial vertical quote bar
-                                Row(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(IntrinsicSize.Min)
+                                ) {
                                     Box(
                                         modifier = Modifier
                                             .width(3.dp)
-                                            .height(44.dp)
+                                            .fillMaxHeight()
                                             .clip(RoundedCornerShape(2.dp))
                                             .background(MaterialTheme.colorScheme.tertiary)
                                     )

@@ -45,10 +45,37 @@ data class PyBookWork(
     val description: String?,
     val subjects: List<String>,
     val assets: List<PyBookAsset>,
-    val sourceUrl: String?
+    val sourceUrl: String?,
+    val rights: String? = null
 ) {
     val primaryAuthor: String
         get() = authors.firstOrNull()?.takeIf { it.isNotBlank() } ?: publisher?.takeIf { it.isNotBlank() } ?: "Classic Author"
+
+    /**
+     * Confirms free access from explicit rights/license metadata when the catalog
+     * provides it, otherwise falls back to sources that only serve public-domain or
+     * openly licensed works. `downloadable=true` is not sufficient on its own.
+     */
+    val isFreeAccess: Boolean
+        get() {
+            val declared = rights?.lowercase()
+            if (!declared.isNullOrBlank()) {
+                return listOf("public domain", "public-domain", "publicdomain", "cc0", "cc-by", "creative commons", "free", "open access")
+                    .any { declared.contains(it) }
+            }
+            return source.lowercase() in FREE_SOURCES
+        }
+
+    private companion object {
+        val FREE_SOURCES = setOf(
+            "gutendex",
+            "standardebooks",
+            "librivox",
+            "internetarchive",
+            "openlibrary",
+            "arxiv"
+        )
+    }
 
     val sourceLabel: String
         get() = when (source.lowercase()) {
@@ -545,6 +572,9 @@ class PyBookApiClient {
             val langRaw = obj.optString("language").takeIf { it.isNotBlank() && it != "null" }
             val pubRaw = obj.optString("publisher").takeIf { it.isNotBlank() && it != "null" }
             val srcUrl = obj.optString("source_url").takeIf { it.startsWith("http") }
+            val rightsRaw = listOf("rights", "license", "licence", "access", "availability")
+                .map { obj.optString(it) }
+                .firstOrNull { it.isNotBlank() && it != "null" }
 
             works.add(
                 PyBookWork(
@@ -560,7 +590,8 @@ class PyBookApiClient {
                     description = descRaw,
                     subjects = subjects,
                     assets = assets,
-                    sourceUrl = srcUrl
+                    sourceUrl = srcUrl,
+                    rights = rightsRaw
                 )
             )
         }

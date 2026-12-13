@@ -1,12 +1,17 @@
 package com.example.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.example.data.model.AudioDocument
 import com.example.ui.screens.LibraryHomeScreen
 import com.example.ui.theme.CadenceTheme
@@ -55,8 +60,15 @@ class LibraryHomeScreenTest {
     ) {
         compose.setContent {
             CadenceTheme {
+                val initialDocs = (libraryState as? DataUiState.Success)?.data.orEmpty()
+                var docs by remember { mutableStateOf(initialDocs) }
+                val effectiveState = if (libraryState is DataUiState.Success) {
+                    DataUiState.Success(docs)
+                } else {
+                    libraryState
+                }
                 LibraryHomeScreen(
-                    libraryState = libraryState,
+                    libraryState = effectiveState,
                     playerState = playerState,
                     aiRecommendations = recommendations,
                     aiRefreshState = aiRefreshState,
@@ -70,7 +82,10 @@ class LibraryHomeScreenTest {
                     onOpenImportSheet = { importClicks++ },
                     onOpenDiscover = { discoverClicks++ },
                     onOpenProfileSheet = { profileClicks++ },
-                    onDeleteDocument = { deletedDocs += it }
+                    onDeleteDocument = {
+                        deletedDocs += it
+                        docs = docs.filterNot { doc -> doc.id == it.id }
+                    }
                 )
             }
         }
@@ -119,6 +134,7 @@ class LibraryHomeScreenTest {
         compose.onNodeWithTag("library_see_all_button").performClick()
         compose.onAllNodesWithContentDescription("Remove from library")[0].performClick()
         assertEquals("doc-1", deletedDocs.single().id)
+        compose.onAllNodesWithContentDescription("Remove from library").assertCountEquals(1)
 
         compose.onNodeWithTag("library_see_all_button").performClick()
         compose.onNodeWithTag("continue_listening_card").assertIsDisplayed()
@@ -187,6 +203,7 @@ class LibraryHomeScreenTest {
     fun loadingLibrary_showsSkeletonWithoutCrashing() {
         render(libraryState = DataUiState.Loading)
 
+        compose.onNodeWithTag("library_skeleton").assertIsDisplayed()
         compose.onNodeWithText("Library").assertIsDisplayed()
     }
 }
