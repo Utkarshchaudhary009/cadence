@@ -522,7 +522,8 @@ fun FloatingMiniPlayer(
                     .fillMaxWidth()
                     .height(2.5.dp),
                 color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                drawStopIndicator = {}
             )
         }
     }

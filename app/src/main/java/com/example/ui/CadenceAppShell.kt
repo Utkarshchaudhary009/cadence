@@ -66,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -202,7 +203,7 @@ fun AuthenticatedCadenceApp(
     val navTabs = remember {
         listOf(
             NavTab("Library", Icons.Filled.Home, Icons.Outlined.Home, "nav_tab_library"),
-            NavTab("Discover", Icons.Filled.Explore, Icons.Outlined.Explore, "nav_tab_discover"),
+            NavTab("Discover", Icons.Outlined.Explore, Icons.Outlined.Explore, "nav_tab_discover"),
             NavTab("Saved", Icons.Filled.Bookmark, Icons.Outlined.BookmarkBorder, "nav_tab_saved")
         )
     }
@@ -262,15 +263,16 @@ fun AuthenticatedCadenceApp(
                                         label = {
                                             Text(
                                                 text = tab.label,
-                                                style = MaterialTheme.typography.labelSmall
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                             )
                                         },
                                         colors = NavigationBarItemDefaults.colors(
-                                            selectedIconColor = MaterialTheme.colorScheme.onBackground,
+                                            selectedIconColor = MaterialTheme.colorScheme.primary,
                                             selectedTextColor = MaterialTheme.colorScheme.onBackground,
                                             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            indicatorColor = MaterialTheme.colorScheme.surfaceVariant
+                                            indicatorColor = MaterialTheme.colorScheme.primaryContainer
                                         ),
                                         modifier = Modifier.testTag(tab.testTag)
                                     )
@@ -449,7 +451,9 @@ fun AuthenticatedCadenceApp(
                                             )
                                             isPlayerFullScreen = true
                                         },
-                                        onDeleteBookmark = { id -> viewModel.deleteBookmark(id) }
+                                        onDeleteBookmark = { id -> viewModel.deleteBookmark(id) },
+                                        onOpenDiscover = { selectedTab = 1 },
+                                        onOpenImport = { showImportSheet = true }
                                     )
                                 }
                             }

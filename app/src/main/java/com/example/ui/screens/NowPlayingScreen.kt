@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Pause
@@ -54,6 +57,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
@@ -90,6 +94,7 @@ import com.example.ui.viewmodel.LyricsDisplayMode
 import com.example.ui.viewmodel.PlayerUiState
 import com.example.ui.viewmodel.SleepTimerOption
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private val SPEED_OPTIONS = listOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
 
@@ -134,6 +139,11 @@ fun NowPlayingScreen(
     val chapterHeading = rawChapterTitle.substringBefore("·").trim().ifBlank { "Chapter ${playerState.chapterIndex + 1}" }
     val isFullLyrics = playerState.lyricsMode == LyricsDisplayMode.FULL_SCREEN_LYRICS
     val lyricsListState = rememberLazyListState()
+    val chapterCount = doc.chapters.size.coerceAtLeast(1)
+    val overallBookProgress = remember(playerState.chapterIndex, playerState.chapterProgress, chapterCount) {
+        ((playerState.chapterIndex + playerState.chapterProgress.coerceIn(0f, 1f)) / chapterCount).coerceIn(0f, 1f)
+    }
+    val remainingChapterSeconds = (playerState.totalSeconds - playerState.elapsedSeconds).coerceAtLeast(0)
 
     // Spotify-lyrics style smooth auto-centering when the spoken sentence advances
     LaunchedEffect(playerState.sentenceIndex, playerState.chapterIndex, playerState.lyricsMode) {
@@ -158,6 +168,16 @@ fun NowPlayingScreen(
                 .widthIn(max = 600.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            LinearProgressIndicator(
+                progress = { overallBookProgress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                drawStopIndicator = {}
+            )
+
             // --- 1. ULTRA-CLEAN TOP BAR (Hick's Law: ONLY Dismiss, Chapter Title, Bookmark, More) ---
             Row(
                 modifier = Modifier
@@ -203,13 +223,25 @@ fun NowPlayingScreen(
                     } else {
                         doc.author
                     }
-                    Text(
-                        text = subLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = subLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (doc.chapters.size > 1) {
+                            Icon(
+                                imageVector = Icons.Filled.ExpandMore,
+                                contentDescription = "Open chapters",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding(start = 2.dp)
+                                    .size(14.dp)
+                            )
+                        }
+                    }
                 }
 
                 IconButton(
@@ -331,20 +363,21 @@ fun NowPlayingScreen(
                     ) { index, sentence ->
                         val isActive = index == playerState.sentenceIndex
                         val distance = abs(index - playerState.sentenceIndex)
+                        val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant
                         val lineAlpha = when {
                             isActive -> 1f
-                            distance == 1 -> 0.45f
-                            distance == 2 -> 0.28f
-                            else -> 0.18f
+                            distance == 1 -> 1f
+                            distance == 2 -> 0.86f
+                            else -> 0.72f
                         }
 
-                        val styledLine = remember(sentence, isActive, playerState.activeWordRange, inkColor, accentColor) {
+                        val styledLine = remember(sentence, isActive, playerState.activeWordRange, inkColor, accentColor, inactiveColor, lineAlpha) {
                             buildAnnotatedString {
                                 if (!isActive) {
                                     withStyle(
                                         SpanStyle(
-                                            color = inkColor.copy(alpha = lineAlpha),
-                                            fontWeight = FontWeight.Normal
+                                            color = inactiveColor.copy(alpha = lineAlpha),
+                                            fontWeight = if (distance <= 1) FontWeight.Medium else FontWeight.Normal
                                         )
                                     ) {
                                         append(sentence)
@@ -356,7 +389,7 @@ fun NowPlayingScreen(
                                         val activeWord = sentence.substring(range.first, (range.last + 1).coerceAtMost(sentence.length))
                                         val after = sentence.substring((range.last + 1).coerceAtMost(sentence.length))
 
-                                        withStyle(SpanStyle(color = inkColor.copy(alpha = 0.78f), fontWeight = FontWeight.Medium)) {
+                                        withStyle(SpanStyle(color = inkColor.copy(alpha = 0.9f), fontWeight = FontWeight.Medium)) {
                                             append(before)
                                         }
                                         withStyle(
@@ -367,7 +400,7 @@ fun NowPlayingScreen(
                                         ) {
                                             append(activeWord)
                                         }
-                                        withStyle(SpanStyle(color = inkColor.copy(alpha = 0.78f), fontWeight = FontWeight.Medium)) {
+                                        withStyle(SpanStyle(color = inkColor.copy(alpha = 0.9f), fontWeight = FontWeight.Medium)) {
                                             append(after)
                                         }
                                     } else {
@@ -400,8 +433,11 @@ fun NowPlayingScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (isActive) accentColor.copy(alpha = 0.07f) else Color.Transparent
+                                )
                                 .clickable { onSeekSentence(index) }
-                                .padding(vertical = 4.dp, horizontal = 4.dp)
+                                .padding(vertical = 5.dp, horizontal = 6.dp)
                                 .testTag("lyrics_sentence_$index")
                         )
                     }
@@ -431,17 +467,59 @@ fun NowPlayingScreen(
                     .padding(horizontal = 24.dp)
                     .navigationBarsPadding()
             ) {
-                // Scrubber bar
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Chapter ${playerState.chapterIndex + 1} of $chapterCount",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "${TextSegmenter.formatTime(remainingChapterSeconds)} left",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Spacer(Modifier.height(4.dp))
+
+                // Scrubber bar with a tactile thumb and slim editorial track
                 Slider(
                     value = playerState.chapterProgress.coerceIn(0f, 1f),
                     onValueChange = onSeekFraction,
-                    colors = SliderDefaults.colors(
-                        thumbColor = MaterialTheme.colorScheme.onBackground,
-                        activeTrackColor = MaterialTheme.colorScheme.onBackground,
-                        inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant
-                    ),
+                    thumb = {
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.onBackground)
+                                .border(3.dp, MaterialTheme.colorScheme.background, CircleShape)
+                        )
+                    },
+                    track = { state ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(state.value.coerceIn(0f, 1f))
+                                    .fillMaxHeight()
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.onBackground)
+                            )
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(34.dp)
                         .testTag("player_progress_slider")
                 )
 
@@ -455,13 +533,13 @@ fun NowPlayingScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = TextSegmenter.formatTime(playerState.totalSeconds),
+                        text = "${(playerState.chapterProgress.coerceIn(0f, 1f) * 100).roundToInt()}% · ${TextSegmenter.formatTime(playerState.totalSeconds)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(6.dp))
 
                 // Primary Transport Row: Prev — [64dp Play/Pause] — Next
                 Row(
@@ -552,7 +630,7 @@ fun NowPlayingScreen(
                     playerState.sleepTimerOption == SleepTimerOption.END_OF_CHAPTER -> "Ch. end"
                     else -> "Sleep"
                 }
-                val voiceLabel = if (playerState.isUsingOfflineVoice) "Offline" else playerState.voiceName
+                val voiceLabel = "Voice"
 
                 Row(
                     modifier = Modifier
@@ -571,7 +649,7 @@ fun NowPlayingScreen(
                     PlayerDockButton(
                         icon = Icons.Outlined.RecordVoiceOver,
                         label = voiceLabel,
-                        active = false,
+                        active = playerState.isUsingOfflineVoice || playerState.voiceId != "af_heart",
                         onClick = onOpenVoicePicker,
                         testTag = "player_voice_pill",
                         modifier = Modifier.weight(1f)
@@ -793,6 +871,12 @@ fun NowPlayingScreen(
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "Jump to any chapter, or keep listening in order.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Spacer(Modifier.height(12.dp))
                 LazyColumn(
                     modifier = Modifier
@@ -828,8 +912,18 @@ fun NowPlayingScreen(
                                 fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
+                            if (isCurrent) {
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "${(playerState.chapterProgress.coerceIn(0f, 1f) * 100).roundToInt()}%",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                         if (idx < doc.chapters.lastIndex) {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
