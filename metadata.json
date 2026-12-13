@@ -1,0 +1,6 @@
+{
+  "name": "Cadence",
+  "description": "Audio-first reading app with Spotify-style synced lyrics, multi-format import, offline downloads, sleep timer, and Gemini personalized recommendations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

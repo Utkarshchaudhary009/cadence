@@ -1,0 +1,32 @@
+<resources>
+    <string name="app_name">Cadence</string>
+    <string name="sign_in_tagline">Turn everything you read into effortless listening.</string>
+    <string name="sign_in_subtitle">Books, articles, PDFs, and web pages—narrated aloud with live scrolling lyrics.</string>
+    <string name="sign_in_google_cta">Sign in with Google</string>
+    <string name="nav_library">Library</string>
+    <string name="nav_saved">Saved</string>
+    <string name="nav_discover">Discover</string>
+    <string name="library_heading">Library</string>
+    <string name="explore_heading">Explore</string>
+    <string name="see_all">See all</string>
+    <string name="add_listen">Add Listen</string>
+    <string name="search_hint">Search books, articles, or docs…</string>
+    <string name="for_you_heading">Picked for You</string>
+    <string name="refresh_ai_picks">Refresh AI Picks</string>
+    <string name="sleep_timer_title">Sleep Timer</string>
+    <string name="speed_control_title">Narration Speed</string>
+    <string name="offline_saved_label">Saved Offline</string>
+    <string name="download_offline_label">Download Offline</string>
+    <string name="bookmark_saved_toast">Passage bookmarked</string>
+    <string name="bookmark_removed_toast">Bookmark removed</string>
+    <string name="import_title">Listen to Anything</string>
+    <string name="import_tab_url">Web URL</string>
+    <string name="import_tab_file">PDF / TXT</string>
+    <string name="import_tab_paste">Paste Text</string>
+    <string name="profile_sign_out">Sign out</string>
+    <string name="profile_theme_title">Appearance</string>
+    <string name="empty_bookmarks_title">No saved passages yet</string>
+    <string name="empty_bookmarks_body">Tap the golden ribbon in the player to bookmark any spoken sentence.</string>
+    <string name="empty_offline_title">No offline downloads yet</string>
+    <string name="empty_offline_body">Download any book, article, or imported document to listen without internet.</string>
+</resources>

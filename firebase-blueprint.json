@@ -1,0 +1,103 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated listener profile, listening stats, playback defaults, and theme preference.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "Listener display name (1-80 chars)." },
+        "themeMode": { "type": "string", "enum": ["SYSTEM", "LIGHT", "DARK"], "description": "Preferred visual theme mode." },
+        "defaultSpeed": { "type": "number", "description": "Default narration speed multiplier (0.5 to 2.5)." },
+        "totalMinutesListened": { "type": "integer", "description": "Cumulative minutes listened." },
+        "listeningStreakDays": { "type": "integer", "description": "Consecutive listening streak days." },
+        "favoriteTopics": { "type": "array", "description": "Up to 10 topic tags for Gemini recommendations." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "themeMode", "defaultSpeed", "totalMinutesListened", "listeningStreakDays", "createdAt", "updatedAt"]
+    },
+    "AudioDocument": {
+      "title": "AudioDocument",
+      "description": "A book, article, PDF, web page, pasted note, or AI essay in the listener's synced library.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Document title (1-160 chars)." },
+        "author": { "type": "string", "description": "Author or domain source (1-100 chars)." },
+        "sourceType": { "type": "string", "enum": ["BOOK", "ARTICLE", "PDF", "WEB", "PASTE", "AI_ESSAY"], "description": "Origin format." },
+        "category": { "type": "string", "description": "Genre or topic label (1-50 chars)." },
+        "accentKey": { "type": "string", "enum": ["BLUSH", "SAGE", "SAND", "MIST", "INDIGO"], "description": "Pastel card backdrop tint key." },
+        "coverKey": { "type": "string", "description": "Cover artwork identifier." },
+        "chapters": { "type": "array", "description": "Ordered list of chapter objects containing title and body." },
+        "currentChapterIndex": { "type": "integer", "description": "Zero-based active chapter index." },
+        "currentSentenceIndex": { "type": "integer", "description": "Zero-based active sentence index within chapter." },
+        "progressFraction": { "type": "number", "description": "Overall completion fraction from 0.0 to 1.0." },
+        "estimatedMinutes": { "type": "integer", "description": "Estimated listen duration in minutes." },
+        "rating": { "type": "number", "description": "Editorial rating from 0.0 to 5.0." },
+        "sourceUrl": { "type": "string", "description": "Optional source web URL." },
+        "coverImageUrl": { "type": "string", "description": "Optional remote book jacket or article thumbnail URL." },
+        "summary": { "type": "string", "description": "Optional short description or AI takeaway." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "title", "author", "sourceType", "category", "accentKey", "coverKey", "chapters", "currentChapterIndex", "currentSentenceIndex", "progressFraction", "estimatedMinutes", "rating", "createdAt", "updatedAt"]
+    },
+    "AudioBookmark": {
+      "title": "AudioBookmark",
+      "description": "A saved sentence passage with timestamp position for instant playback jump.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "itemId": { "type": "string", "description": "Referenced AudioDocument ID." },
+        "itemTitle": { "type": "string", "description": "Title of the book or article." },
+        "chapterIndex": { "type": "integer", "description": "Chapter index of the saved passage." },
+        "chapterTitle": { "type": "string", "description": "Chapter title." },
+        "sentenceIndex": { "type": "integer", "description": "Sentence index within the chapter." },
+        "excerpt": { "type": "string", "description": "Quoted passage text (1-600 chars)." },
+        "note": { "type": "string", "description": "Optional listener reflection note." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "itemId", "itemTitle", "chapterIndex", "chapterTitle", "sentenceIndex", "excerpt", "createdAt", "updatedAt"]
+    },
+    "AiRecommendation": {
+      "title": "AiRecommendation",
+      "description": "Personalized listening recommendation generated by Gemini AI via Firebase AI Logic.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Recommended title (1-160 chars)." },
+        "author": { "type": "string", "description": "Author or curated label." },
+        "category": { "type": "string", "description": "Topic category." },
+        "reason": { "type": "string", "description": "Personalized explanation for why the user will enjoy this listen." },
+        "estimatedMinutes": { "type": "integer", "description": "Estimated listen time in minutes." },
+        "accentKey": { "type": "string", "enum": ["BLUSH", "SAGE", "SAND", "MIST", "INDIGO"], "description": "Pastel card backdrop key." },
+        "coverKey": { "type": "string", "description": "Cover artwork identifier." },
+        "sampleBody": { "type": "string", "description": "Playable full essay or opening chapter text." },
+        "catalogMatchId": { "type": "string", "description": "Optional matching starter catalog ID." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "title", "author", "category", "reason", "estimatedMinutes", "accentKey", "coverKey", "sampleBody", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user listener profile and app preferences."
+    },
+    "/users/{userId}/library/{itemId}": {
+      "schema": { "$ref": "#/entities/AudioDocument" },
+      "description": "Listener's personal library of books, articles, imported PDFs, web pages, and pasted docs."
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/AudioBookmark" },
+      "description": "Listener's saved passage bookmarks across library items."
+    },
+    "/users/{userId}/recommendations/{recId}": {
+      "schema": { "$ref": "#/entities/AiRecommendation" },
+      "description": "Gemini AI personalized listening recommendations cached per user."
+    }
+  }
+}

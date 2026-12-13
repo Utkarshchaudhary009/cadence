@@ -1,0 +1,243 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidAccent(val) {
+      return val in ['BLUSH', 'SAGE', 'SAND', 'MIST', 'INDIGO'];
+    }
+
+    function isValidSourceType(val) {
+      return val in ['BOOK', 'ARTICLE', 'PDF', 'WEB', 'PASTE', 'AI_ESSAY'];
+    }
+
+    function isValidThemeMode(val) {
+      return val in ['SYSTEM', 'LIGHT', 'DARK'];
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.themeMode is string && isValidThemeMode(data.themeMode) &&
+             data.defaultSpeed is number && data.defaultSpeed >= 0.5 && data.defaultSpeed <= 2.5 &&
+             data.totalMinutesListened is int && data.totalMinutesListened >= 0 && data.totalMinutesListened <= 1000000 &&
+             data.listeningStreakDays is int && data.listeningStreakDays >= 0 && data.listeningStreakDays <= 10000 &&
+             (!('favoriteTopics' in data) || data.favoriteTopics == null ||
+               (data.favoriteTopics is list && data.favoriteTopics.size() <= 10 &&
+                 (data.favoriteTopics.size() == 0 || (data.favoriteTopics[0] is string && data.favoriteTopics[0].size() <= 50)))) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAudioDocument(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.author is string && data.author.size() >= 1 && data.author.size() <= 100 &&
+             data.sourceType is string && isValidSourceType(data.sourceType) &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 50 &&
+             data.accentKey is string && isValidAccent(data.accentKey) &&
+             data.coverKey is string && data.coverKey.size() >= 1 && data.coverKey.size() <= 80 &&
+             data.chapters is list && data.chapters.size() >= 1 && data.chapters.size() <= 50 &&
+             data.chapters[0] is map &&
+             data.currentChapterIndex is int && data.currentChapterIndex >= 0 && data.currentChapterIndex < data.chapters.size() &&
+             data.currentSentenceIndex is int && data.currentSentenceIndex >= 0 && data.currentSentenceIndex <= 50000 &&
+             data.progressFraction is number && data.progressFraction >= 0.0 && data.progressFraction <= 1.0 &&
+             data.estimatedMinutes is int && data.estimatedMinutes >= 1 && data.estimatedMinutes <= 6000 &&
+             data.rating is number && data.rating >= 0.0 && data.rating <= 5.0 &&
+             (!('sourceUrl' in data) || data.sourceUrl == null || (data.sourceUrl is string && data.sourceUrl.size() <= 500)) &&
+             (!('coverImageUrl' in data) || data.coverImageUrl == null || (data.coverImageUrl is string && data.coverImageUrl.size() <= 500)) &&
+             (!('summary' in data) || data.summary == null || (data.summary is string && data.summary.size() <= 1000)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAudioBookmark(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.itemId is string && isValidId(data.itemId) &&
+             data.itemTitle is string && data.itemTitle.size() >= 1 && data.itemTitle.size() <= 160 &&
+             data.chapterIndex is int && data.chapterIndex >= 0 && data.chapterIndex <= 50 &&
+             data.chapterTitle is string && data.chapterTitle.size() >= 1 && data.chapterTitle.size() <= 160 &&
+             data.sentenceIndex is int && data.sentenceIndex >= 0 && data.sentenceIndex <= 50000 &&
+             data.excerpt is string && data.excerpt.size() >= 1 && data.excerpt.size() <= 600 &&
+             (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 400)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAiRecommendation(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.author is string && data.author.size() >= 1 && data.author.size() <= 100 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 50 &&
+             data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 400 &&
+             data.estimatedMinutes is int && data.estimatedMinutes >= 1 && data.estimatedMinutes <= 300 &&
+             data.accentKey is string && isValidAccent(data.accentKey) &&
+             data.coverKey is string && data.coverKey.size() >= 1 && data.coverKey.size() <= 80 &&
+             data.sampleBody is string && data.sampleBody.size() >= 20 && data.sampleBody.size() <= 12000 &&
+             (!('catalogMatchId' in data) || data.catalogMatchId == null || (data.catalogMatchId is string && data.catalogMatchId.size() <= 128)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- USER PROFILE & SUBCOLLECTIONS ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'themeMode', 'defaultSpeed',
+                         'totalMinutesListened', 'listeningStreakDays', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'themeMode', 'defaultSpeed',
+                         'totalMinutesListened', 'listeningStreakDays', 'favoriteTopics',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action: Update preferences or profile
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'displayName', 'themeMode', 'defaultSpeed', 'favoriteTopics', 'updatedAt'
+                         ]) ||
+                         // Action: Record listening minutes & streak
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'totalMinutesListened', 'listeningStreakDays', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // User's Audio Library
+      match /library/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(itemId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'author', 'sourceType', 'category',
+                           'accentKey', 'coverKey', 'chapters', 'currentChapterIndex',
+                           'currentSentenceIndex', 'progressFraction', 'estimatedMinutes',
+                           'rating', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'author', 'sourceType', 'category',
+                           'accentKey', 'coverKey', 'chapters', 'currentChapterIndex',
+                           'currentSentenceIndex', 'progressFraction', 'estimatedMinutes',
+                           'rating', 'sourceUrl', 'coverImageUrl', 'summary', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidAudioDocument(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(itemId) &&
+                         isValidAudioDocument(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt && (
+                           // Action: Playback progress update
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'currentChapterIndex', 'currentSentenceIndex', 'progressFraction', 'updatedAt'
+                           ]) ||
+                           // Action: Metadata edit
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'author', 'category', 'summary', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      // User's Passage Bookmarks
+      match /bookmarks/{bookmarkId} {
+        allow get: if isOwner(userId) && isValidId(bookmarkId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(bookmarkId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'itemId', 'itemTitle', 'chapterIndex',
+                           'chapterTitle', 'sentenceIndex', 'excerpt', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'itemId', 'itemTitle', 'chapterIndex',
+                           'chapterTitle', 'sentenceIndex', 'excerpt', 'note',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidAudioBookmark(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(bookmarkId) &&
+                         isValidAudioBookmark(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['note', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(bookmarkId);
+      }
+
+      // User's Gemini AI Personalized Recommendations
+      match /recommendations/{recId} {
+        allow get: if isOwner(userId) && isValidId(recId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(recId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'author', 'category', 'reason',
+                           'estimatedMinutes', 'accentKey', 'coverKey', 'sampleBody',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'author', 'category', 'reason',
+                           'estimatedMinutes', 'accentKey', 'coverKey', 'sampleBody',
+                           'catalogMatchId', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidAiRecommendation(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(recId) &&
+                         isValidAiRecommendation(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['reason', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(recId);
+      }
+    }
+  }
+}
