@@ -689,6 +689,7 @@ class CadenceAudioEngine(
         activeUtteranceId = null
         _isBuffering.value = false
         _activeWordRange.value = null
+        _isUsingOfflineFallback.value = false
         releaseMainPlayer()
         try {
             tts?.stop()

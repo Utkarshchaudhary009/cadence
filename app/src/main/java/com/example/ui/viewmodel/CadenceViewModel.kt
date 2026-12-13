@@ -102,7 +102,11 @@ data class PlayerUiState(
     val sleepTimerOption: SleepTimerOption = SleepTimerOption.OFF,
     val sleepTimerRemainingSeconds: Int? = null,
     val lyricsMode: LyricsDisplayMode = LyricsDisplayMode.COVER_AND_LYRICS,
-    val playerError: String? = null
+    val playerError: String? = null,
+    /** Word counts for each chapter, cached when the document opens. */
+    val chapterWordCounts: List<Int> = emptyList(),
+    /** Total words in the active chapter's narration script, cached when sentences change. */
+    val activeChapterWordCount: Int = 0
 ) {
     val currentChapterTitle: String
         get() = document?.chapters?.getOrNull(chapterIndex)?.title ?: "Chapter ${chapterIndex + 1}"
@@ -129,7 +133,9 @@ data class PlayerUiState(
                 chapters = doc.chapters,
                 chapterIndex = chapterIndex,
                 chapterProgress = chapterProgress,
-                currentChapterWords = sentences.sumOf { TextSegmenter.countWords(it) }
+                currentChapterWords = activeChapterWordCount.takeIf { it > 0 }
+                    ?: sentences.sumOf { TextSegmenter.countWords(it) }.takeIf { it > 0 },
+                chapterWordCounts = chapterWordCounts
             )
         }
 }
@@ -354,7 +360,11 @@ class CadenceViewModel(
                 activeWordRange = null,
                 isPlaying = autoPlay && initialSentences.isNotEmpty(),
                 isBuffering = autoPlay && initialSentences.isNotEmpty(),
-                playerError = null
+                playerError = null,
+                chapterWordCounts = document.chapters.map {
+                    TextSegmenter.countWords(it.body).coerceAtLeast(1)
+                },
+                activeChapterWordCount = initialSentences.sumOf { TextSegmenter.countWords(it) }
             )
         }
 
@@ -375,7 +385,8 @@ class CadenceViewModel(
             _playerState.update {
                 it.copy(
                     sentences = resolvedSentences,
-                    sentenceIndex = clampedIdx
+                    sentenceIndex = clampedIdx,
+                    activeChapterWordCount = resolvedSentences.sumOf { TextSegmenter.countWords(it) }
                 )
             }
             val current = _playerState.value
@@ -691,7 +702,8 @@ class CadenceViewModel(
                 chapters = doc.chapters,
                 chapterIndex = state.chapterIndex,
                 chapterProgress = state.chapterProgress,
-                currentChapterWords = state.sentences.sumOf { TextSegmenter.countWords(it) }
+                currentChapterWords = state.activeChapterWordCount.takeIf { it > 0 },
+                chapterWordCounts = state.chapterWordCounts
             ).toDouble()
         }
 
@@ -766,7 +778,14 @@ class CadenceViewModel(
         if (document.id.isBlank()) return
         if (_playerState.value.document?.id == document.id) {
             stopPlayback()
-            _playerState.update { it.copy(document = null, sentences = emptyList()) }
+            _playerState.update {
+                it.copy(
+                    document = null,
+                    sentences = emptyList(),
+                    chapterWordCounts = emptyList(),
+                    activeChapterWordCount = 0
+                )
+            }
         }
         viewModelScope.launch {
             offlineRepository.removeOfflineDownload(userId, document.id)

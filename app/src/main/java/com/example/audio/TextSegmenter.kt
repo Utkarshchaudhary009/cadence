@@ -73,15 +73,17 @@ object TextSegmenter {
         chapters: List<AudioChapter>,
         chapterIndex: Int,
         chapterProgress: Float,
-        currentChapterWords: Int? = null
+        currentChapterWords: Int? = null,
+        chapterWordCounts: List<Int>? = null
     ): Float {
         if (chapters.isEmpty()) return chapterProgress.coerceIn(0f, 1f)
         val safeIndex = chapterIndex.coerceIn(0, chapters.lastIndex)
         val weights = chapters.mapIndexed { index, chapter ->
-            val words = if (index == safeIndex && currentChapterWords != null && currentChapterWords > 0) {
-                currentChapterWords
-            } else {
-                countWords(chapter.body)
+            val words = when {
+                index == safeIndex && currentChapterWords != null && currentChapterWords > 0 -> currentChapterWords
+                chapterWordCounts != null && chapterWordCounts.getOrNull(index)?.let { it > 0 } == true ->
+                    chapterWordCounts[index]
+                else -> countWords(chapter.body)
             }
             words.coerceAtLeast(1)
         }

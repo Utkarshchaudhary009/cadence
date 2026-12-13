@@ -573,8 +573,11 @@ class PyBookApiClient {
             val pubRaw = obj.optString("publisher").takeIf { it.isNotBlank() && it != "null" }
             val srcUrl = obj.optString("source_url").takeIf { it.startsWith("http") }
             val rightsRaw = listOf("rights", "license", "licence", "access", "availability")
-                .map { obj.optString(it) }
-                .firstOrNull { it.isNotBlank() && it != "null" }
+                .map { obj.optString(it).trim() }
+                .filter { it.isNotBlank() && it != "null" }
+                .distinct()
+                .joinToString(" | ")
+                .takeIf { it.isNotBlank() }
 
             works.add(
                 PyBookWork(
