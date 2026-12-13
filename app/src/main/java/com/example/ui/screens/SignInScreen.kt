@@ -77,7 +77,8 @@ fun SignInScreen(
             onUnauthenticated = {
                 isCheckingAutoSignIn = false
             },
-            scope = scope
+            scope = scope,
+            clientIdResolver = clientIdResolver
         )
     }
 
