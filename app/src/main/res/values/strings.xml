@@ -29,6 +29,9 @@
     <string name="empty_bookmarks_body">Tap the golden ribbon in the player to bookmark any spoken sentence.</string>
     <string name="empty_offline_title">No offline downloads yet</string>
     <string name="empty_offline_body">Download any book, article, or imported document to listen without internet.</string>
+    <string name="empty_action_browse_free_books">Browse free books</string>
+    <string name="empty_action_add_document">Add a document</string>
+    <string name="offline_status_downloaded">Downloaded</string>
     <string name="update_channel_name">App Updates</string>
     <string name="update_channel_description">Notifies you when a new version of Cadence is ready to install.</string>
     <string name="update_notification_title">Cadence %1$s is available</string>

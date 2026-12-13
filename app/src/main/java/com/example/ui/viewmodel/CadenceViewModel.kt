@@ -102,7 +102,11 @@ data class PlayerUiState(
     val sleepTimerOption: SleepTimerOption = SleepTimerOption.OFF,
     val sleepTimerRemainingSeconds: Int? = null,
     val lyricsMode: LyricsDisplayMode = LyricsDisplayMode.COVER_AND_LYRICS,
-    val playerError: String? = null
+    val playerError: String? = null,
+    /** Word counts for each chapter, cached when the document opens. */
+    val chapterWordCounts: List<Int> = emptyList(),
+    /** Total words in the active chapter's narration script, cached when sentences change. */
+    val activeChapterWordCount: Int = 0
 ) {
     val currentChapterTitle: String
         get() = document?.chapters?.getOrNull(chapterIndex)?.title ?: "Chapter ${chapterIndex + 1}"
@@ -111,13 +115,29 @@ data class PlayerUiState(
         get() = document?.chapters?.size ?: 0
 
     val elapsedSeconds: Int
-        get() = TextSegmenter.estimateElapsedSeconds(sentences, sentenceIndex, playbackSpeed)
+        get() = TextSegmenter.estimateElapsedSeconds(sentences, sentenceIndex + 1, playbackSpeed)
 
     val totalSeconds: Int
         get() = TextSegmenter.estimateDurationSeconds(sentences, playbackSpeed)
 
+    /** Fraction of the current chapter that has been spoken, reaching 1 at the final sentence. */
     val chapterProgress: Float
-        get() = if (sentences.isEmpty()) 0f else (sentenceIndex.toFloat() / sentences.size.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+        get() = if (sentences.isEmpty()) 0f
+        else ((sentenceIndex + 1).toFloat() / sentences.size.toFloat()).coerceIn(0f, 1f)
+
+    /** Whole-book progress weighted by chapter length, consistent across player and library. */
+    val overallBookProgress: Float
+        get() {
+            val doc = document ?: return chapterProgress
+            return TextSegmenter.wholeBookProgress(
+                chapters = doc.chapters,
+                chapterIndex = chapterIndex,
+                chapterProgress = chapterProgress,
+                currentChapterWords = activeChapterWordCount.takeIf { it > 0 }
+                    ?: sentences.sumOf { TextSegmenter.countWords(it) }.takeIf { it > 0 },
+                chapterWordCounts = chapterWordCounts
+            )
+        }
 }
 
 class CadenceViewModel(
@@ -340,7 +360,11 @@ class CadenceViewModel(
                 activeWordRange = null,
                 isPlaying = autoPlay && initialSentences.isNotEmpty(),
                 isBuffering = autoPlay && initialSentences.isNotEmpty(),
-                playerError = null
+                playerError = null,
+                chapterWordCounts = document.chapters.map {
+                    TextSegmenter.countWords(it.body).coerceAtLeast(1)
+                },
+                activeChapterWordCount = initialSentences.sumOf { TextSegmenter.countWords(it) }
             )
         }
 
@@ -361,7 +385,8 @@ class CadenceViewModel(
             _playerState.update {
                 it.copy(
                     sentences = resolvedSentences,
-                    sentenceIndex = clampedIdx
+                    sentenceIndex = clampedIdx,
+                    activeChapterWordCount = resolvedSentences.sumOf { TextSegmenter.countWords(it) }
                 )
             }
             val current = _playerState.value
@@ -670,12 +695,16 @@ class CadenceViewModel(
         val doc = state.document ?: return
         if (doc.id.isBlank()) return
 
-        val chapterCount = doc.chapters.size.coerceAtLeast(1)
         val overallProgress = if (completed) {
             1.0
         } else {
-            val chapterFrac = if (state.sentences.isEmpty()) 0.0 else state.sentenceIndex.toDouble() / state.sentences.size.toDouble()
-            ((state.chapterIndex.toDouble() + chapterFrac) / chapterCount.toDouble()).coerceIn(0.0, 1.0)
+            TextSegmenter.wholeBookProgress(
+                chapters = doc.chapters,
+                chapterIndex = state.chapterIndex,
+                chapterProgress = state.chapterProgress,
+                currentChapterWords = state.activeChapterWordCount.takeIf { it > 0 },
+                chapterWordCounts = state.chapterWordCounts
+            ).toDouble()
         }
 
         viewModelScope.launch {
@@ -749,7 +778,14 @@ class CadenceViewModel(
         if (document.id.isBlank()) return
         if (_playerState.value.document?.id == document.id) {
             stopPlayback()
-            _playerState.update { it.copy(document = null, sentences = emptyList()) }
+            _playerState.update {
+                it.copy(
+                    document = null,
+                    sentences = emptyList(),
+                    chapterWordCounts = emptyList(),
+                    activeChapterWordCount = 0
+                )
+            }
         }
         viewModelScope.launch {
             offlineRepository.removeOfflineDownload(userId, document.id)

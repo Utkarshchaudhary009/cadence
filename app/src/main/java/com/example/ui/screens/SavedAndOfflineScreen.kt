@@ -6,9 +6,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,10 +27,12 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,7 +65,9 @@ fun SavedAndOfflineScreen(
     onRemoveOfflineDownload: (AudioDocument) -> Unit,
     onJumpToBookmark: (AudioDocument, Int, Int) -> Unit,
     onDeleteBookmark: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenDiscover: () -> Unit = {},
+    onOpenImport: () -> Unit = {}
 ) {
     var selectedSegment by remember { mutableIntStateOf(0) } // 0 = Offline, 1 = Highlights
 
@@ -106,7 +112,11 @@ fun SavedAndOfflineScreen(
                 EmptyEditorialState(
                     icon = Icons.Outlined.CloudDownload,
                     title = stringResource(R.string.empty_offline_title),
-                    subtitle = stringResource(R.string.empty_offline_body)
+                    subtitle = stringResource(R.string.empty_offline_body),
+                    primaryLabel = stringResource(R.string.empty_action_browse_free_books),
+                    onPrimary = onOpenDiscover,
+                    secondaryLabel = stringResource(R.string.empty_action_add_document),
+                    onSecondary = onOpenImport
                 )
             } else {
                 LazyColumn(
@@ -145,7 +155,7 @@ fun SavedAndOfflineScreen(
                                         text = info.document.title,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
@@ -164,8 +174,13 @@ fun SavedAndOfflineScreen(
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Spacer(Modifier.width(4.dp))
+                                        val sizeLabel = if (info.sizeBytes >= 1024 * 1024) {
+                                            "%.1f MB".format(info.sizeBytes / (1024.0 * 1024.0))
+                                        } else {
+                                            "${(info.sizeBytes / 1024).coerceAtLeast(1)} KB"
+                                        }
                                         Text(
-                                            text = "${info.document.chapters.size} chapters · ${(info.sizeBytes / 1024).coerceAtLeast(1)} KB",
+                                            text = "${info.document.chapters.size} chapters · $sizeLabel · ${stringResource(R.string.offline_status_downloaded)}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.secondary
                                         )
@@ -193,7 +208,11 @@ fun SavedAndOfflineScreen(
                 EmptyEditorialState(
                     icon = Icons.Outlined.BookmarkBorder,
                     title = stringResource(R.string.empty_bookmarks_title),
-                    subtitle = stringResource(R.string.empty_bookmarks_body)
+                    subtitle = stringResource(R.string.empty_bookmarks_body),
+                    primaryLabel = stringResource(R.string.empty_action_browse_free_books),
+                    onPrimary = onOpenDiscover,
+                    secondaryLabel = stringResource(R.string.empty_action_add_document),
+                    onSecondary = onOpenImport
                 )
             } else {
                 LazyColumn(
@@ -245,11 +264,15 @@ fun SavedAndOfflineScreen(
                                 }
 
                                 // Editorial vertical quote bar
-                                Row(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(IntrinsicSize.Min)
+                                ) {
                                     Box(
                                         modifier = Modifier
                                             .width(3.dp)
-                                            .height(44.dp)
+                                            .fillMaxHeight()
                                             .clip(RoundedCornerShape(2.dp))
                                             .background(MaterialTheme.colorScheme.tertiary)
                                     )
@@ -259,6 +282,8 @@ fun SavedAndOfflineScreen(
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontStyle = FontStyle.Italic,
                                         color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 4,
+                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -309,7 +334,11 @@ fun SavedAndOfflineScreen(
 private fun EmptyEditorialState(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
-    subtitle: String
+    subtitle: String,
+    primaryLabel: String? = null,
+    onPrimary: (() -> Unit)? = null,
+    secondaryLabel: String? = null,
+    onSecondary: (() -> Unit)? = null
 ) {
     Box(
         modifier = Modifier
@@ -346,6 +375,17 @@ private fun EmptyEditorialState(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
+            if (primaryLabel != null && onPrimary != null) {
+                Spacer(Modifier.height(20.dp))
+                Button(onClick = onPrimary) {
+                    Text(primaryLabel)
+                }
+            }
+            if (secondaryLabel != null && onSecondary != null) {
+                TextButton(onClick = onSecondary) {
+                    Text(secondaryLabel)
+                }
+            }
         }
     }
 }

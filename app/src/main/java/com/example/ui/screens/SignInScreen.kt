@@ -49,12 +49,14 @@ import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.firebase.attemptAutoSignIn
 import com.example.firebase.onGoogleSignInClicked
+import com.example.firebase.resolveDefaultWebClientId
 import com.example.ui.components.LiveWaveformCanvas
 
 @Composable
 fun SignInScreen(
     onAuthSuccess: () -> Unit,
-    onSkipSignIn: () -> Unit
+    onSkipSignIn: () -> Unit,
+    clientIdResolver: (android.content.Context) -> String? = { resolveDefaultWebClientId(it) }
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -75,7 +77,8 @@ fun SignInScreen(
             onUnauthenticated = {
                 isCheckingAutoSignIn = false
             },
-            scope = scope
+            scope = scope,
+            clientIdResolver = clientIdResolver
         )
     }
 
@@ -213,7 +216,8 @@ fun SignInScreen(
                             scope = scope,
                             onAuthCancelled = {
                                 isLoading = false
-                            }
+                            },
+                            clientIdResolver = clientIdResolver
                         )
                     },
                     enabled = !isLoading && !isCheckingAutoSignIn,

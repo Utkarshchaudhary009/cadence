@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import coil.compose.AsyncImage
 import com.example.data.model.AiRecommendation
 import com.example.data.model.AudioDocument
@@ -138,7 +139,7 @@ fun LibraryHomeScreen(
                         shape = RoundedCornerShape(24.dp),
                         color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier
-                            .height(40.dp)
+                            .height(44.dp)
                             .clip(RoundedCornerShape(24.dp))
                             .clickable(onClick = onOpenImportSheet)
                             .testTag("top_import_button")
@@ -183,7 +184,7 @@ fun LibraryHomeScreen(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(44.dp)
                             .clip(CircleShape)
                             .clickable(onClick = onOpenProfileSheet)
                             .testTag("profile_avatar_button")
@@ -240,7 +241,7 @@ fun LibraryHomeScreen(
                 ContinueListeningCard(
                     document = continueDoc,
                     isPlayingNow = isCurrentlyLoaded && playerState.isPlaying,
-                    progressFraction = if (isCurrentlyLoaded) playerState.chapterProgress else continueDoc.progressFraction.toFloat(),
+                    progressFraction = if (isCurrentlyLoaded) playerState.overallBookProgress else continueDoc.progressFraction.toFloat(),
                     onPlayClick = {
                         if (isCurrentlyLoaded) onResumeActivePlayer() else onOpenDocument(continueDoc)
                     }
@@ -282,7 +283,10 @@ fun LibraryHomeScreen(
         item {
             when (libraryState) {
                 is DataUiState.Loading -> {
-                    EditorialListSkeleton(count = 3)
+                    EditorialListSkeleton(
+                        count = 3,
+                        modifier = Modifier.testTag("library_skeleton")
+                    )
                 }
 
                 is DataUiState.Error -> {
@@ -317,13 +321,13 @@ fun LibraryHomeScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = if (searchQuery.isNotBlank()) "No matches in your library" else "Your shelf is ready",
+                                    text = if (searchQuery.isNotBlank()) "No matches in your library" else "Your library is empty",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 Text(
-                                    text = "Add a PDF, web link, or note—or browse free books in Discover.",
+                                    text = "Add a PDF, web link, or note. Or explore free classics and essays in Discover.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -337,6 +341,12 @@ fun LibraryHomeScreen(
                                     )
                                 ) {
                                     Text("Add your first listen")
+                                }
+                                TextButton(onClick = onOpenDiscover) {
+                                    Text(
+                                        text = "Or browse free books",
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
                                 }
                             }
                         }
@@ -597,7 +607,12 @@ private fun ContinueListeningCard(
             Spacer(Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (isPlayingNow) "NOW LISTENING" else "CONTINUE LISTENING",
+                    text = when {
+                        isPlayingNow -> "NOW LISTENING"
+                        progressFraction >= 0.99f -> "LISTEN AGAIN"
+                        progressFraction > 0.01f -> "CONTINUE LISTENING"
+                        else -> "START LISTENING"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -612,8 +627,17 @@ private fun ContinueListeningCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(2.dp))
+                val pct = (progressFraction.coerceIn(0f, 1f) * 100).roundToInt()
+                val finished = progressFraction >= 0.999f
+                val remainingMin = ((1f - progressFraction.coerceIn(0f, 1f)) * document.estimatedMinutes)
+                    .roundToInt()
+                    .coerceAtLeast(0)
                 Text(
-                    text = "${document.author} · ${document.estimatedMinutes} min",
+                    text = when {
+                        finished -> "${document.author} · Finished"
+                        pct > 0 -> "${document.author} · $pct% · $remainingMin min left"
+                        else -> "${document.author} · ${document.estimatedMinutes} min"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -621,13 +645,14 @@ private fun ContinueListeningCard(
                 )
                 Spacer(Modifier.height(10.dp))
                 LinearProgressIndicator(
-                    progress = { progressFraction.coerceIn(0.03f, 1f) },
+                    progress = { progressFraction.coerceIn(0f, 1f) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(3.5.dp)
                         .clip(RoundedCornerShape(2.dp)),
                     color = MaterialTheme.colorScheme.onSurface,
-                    trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                    trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
+                    drawStopIndicator = {}
                 )
             }
             Spacer(Modifier.width(12.dp))
@@ -639,7 +664,7 @@ private fun ContinueListeningCard(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = "Resume ${document.title}",
+                        contentDescription = if (progressFraction > 0.01f) "Resume ${document.title}" else "Start ${document.title}",
                         tint = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.size(26.dp)
                     )
@@ -660,7 +685,7 @@ private fun LibraryHeroCard(
 
     Box(
         modifier = Modifier
-            .width(168.dp)
+            .width(176.dp)
             .padding(top = 18.dp)
             .clickable(onClick = onClick)
             .testTag("library_card_${document.id}")
@@ -677,7 +702,7 @@ private fun LibraryHeroCard(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(2.dp))
@@ -703,18 +728,34 @@ private fun LibraryHeroCard(
                     )
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            val progress = document.progressFraction.toFloat().coerceIn(0f, 1f)
+            val pct = (progress * 100).roundToInt()
+            val finished = progress >= 0.999f
+            val remainingMin = ((1f - progress) * document.estimatedMinutes).roundToInt().coerceAtLeast(0)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = when {
+                    finished -> "Finished · ${document.estimatedMinutes} min"
+                    pct > 0 -> "$pct% · $remainingMin min left"
+                    else -> "Not started · ${document.estimatedMinutes} min"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.9f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(6.dp))
             LinearProgressIndicator(
-                progress = { document.progressFraction.toFloat().coerceIn(0.03f, 1f) },
+                progress = { progress },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(3.dp)
+                    .height(4.dp)
                     .clip(RoundedCornerShape(2.dp)),
                 color = MaterialTheme.colorScheme.onSurface,
-                trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
+                drawStopIndicator = {}
             )
         }
-
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -802,7 +843,8 @@ private fun LibraryCompactRow(
                         .height(3.dp)
                         .clip(RoundedCornerShape(2.dp)),
                     color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    drawStopIndicator = {}
                 )
             }
             if (isOffline) {
