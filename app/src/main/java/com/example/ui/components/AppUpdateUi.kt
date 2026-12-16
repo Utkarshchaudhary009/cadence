@@ -297,7 +297,7 @@ private fun UpdateInstallAction(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Downloading Cadence…",
+                            text = if (state.isPaused) "Waiting for Android to resume…" else "Downloading Cadence…",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -319,13 +319,22 @@ private fun UpdateInstallAction(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-                LinearProgressIndicator(
-                    progress = { (state.progressPercent / 100f).coerceIn(0f, 1f) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(CircleShape)
-                )
+                if (state.totalBytes > 0L) {
+                    LinearProgressIndicator(
+                        progress = { (state.progressPercent / 100f).coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape)
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape)
+                    )
+                }
                 FilledTonalButton(
                     onClick = onCancel,
                     modifier = Modifier
