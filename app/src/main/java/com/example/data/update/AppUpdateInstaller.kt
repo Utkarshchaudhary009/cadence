@@ -333,6 +333,18 @@ class AppUpdateInstaller(
             val downloadFile = File(externalDirectory, downloadFileName(info))
             downloadFile.delete()
 
+            activeInfo = info
+            activeDownloadId = INVALID_DOWNLOAD_ID
+            activeDownloadFile = downloadFile
+            verifiedApkFile = null
+            prefs.edit()
+                .putString(KEY_INFO, info.toStoredJson())
+                .putLong(KEY_DOWNLOAD_ID, INVALID_DOWNLOAD_ID)
+                .putString(KEY_DOWNLOAD_FILE, downloadFile.absolutePath)
+                .putString(KEY_APK_PATH, null)
+                .remove(KEY_INSTALLER_PENDING)
+                .apply()
+
             val request = DownloadManager.Request(Uri.parse(info.downloadUrl))
                 .setTitle("Cadence update ${info.versionName}")
                 .setDescription("Downloading the latest Cadence build")
@@ -344,16 +356,8 @@ class AppUpdateInstaller(
                 .addRequestHeader("User-Agent", "Cadence-Android/${BuildConfig.VERSION_NAME}")
 
             val id = downloadManager.enqueue(request)
-            activeInfo = info
             activeDownloadId = id
-            activeDownloadFile = downloadFile
-            verifiedApkFile = null
-            prefs.edit()
-                .putString(KEY_INFO, info.toStoredJson())
-                .putLong(KEY_DOWNLOAD_ID, id)
-                .putString(KEY_DOWNLOAD_FILE, downloadFile.absolutePath)
-                .putString(KEY_APK_PATH, null)
-                .apply()
+            prefs.edit().putLong(KEY_DOWNLOAD_ID, id).apply()
 
             _state.value = AppUpdateInstallState.Downloading(
                 info = info,
@@ -366,6 +370,8 @@ class AppUpdateInstaller(
             throw cancelled
         } catch (error: Exception) {
             Log.e(TAG, "Could not enqueue APK download", error)
+            activeDownloadFile?.delete()
+            clearPersistedUpdate(deleteApk = false)
             _state.value = AppUpdateInstallState.Failed(
                 info,
                 error.message ?: "Could not start the update download."
@@ -652,8 +658,15 @@ class AppUpdateInstaller(
             return
         }
 
-        val restoredDownloadId = activeDownloadId
+        var restoredDownloadId = activeDownloadId
         val restoredDownloadFile = activeDownloadFile
+        if (restoredDownloadId == INVALID_DOWNLOAD_ID && restoredDownloadFile != null) {
+            findDownloadIdForFile(restoredDownloadFile)?.let { recoveredId ->
+                restoredDownloadId = recoveredId
+                activeDownloadId = recoveredId
+                prefs.edit().putLong(KEY_DOWNLOAD_ID, recoveredId).apply()
+            }
+        }
         if (restoredDownloadId != INVALID_DOWNLOAD_ID && restoredDownloadFile != null) {
             _state.value = AppUpdateInstallState.Downloading(
                 info = info,
@@ -689,6 +702,27 @@ class AppUpdateInstaller(
                 "The previous update download is no longer available. Download it again."
             )
         }
+    }
+
+    private fun findDownloadIdForFile(file: File): Long? {
+        val targetUri = Uri.fromFile(file).toString()
+        val query = DownloadManager.Query().setFilterByStatus(
+            DownloadManager.STATUS_PENDING or
+                DownloadManager.STATUS_RUNNING or
+                DownloadManager.STATUS_PAUSED
+        )
+        val cursor = runCatching { downloadManager.query(query) }.getOrNull() ?: return null
+        cursor.use {
+            val idIndex = it.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)
+            val uriIndex = it.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI)
+            while (it.moveToNext()) {
+                val localUri = it.getString(uriIndex) ?: continue
+                if (localUri == targetUri || localUri == file.absolutePath) {
+                    return it.getLong(idIndex)
+                }
+            }
+        }
+        return null
     }
 
     private fun failDownload(info: AppUpdateInfo, file: File, message: String) {
