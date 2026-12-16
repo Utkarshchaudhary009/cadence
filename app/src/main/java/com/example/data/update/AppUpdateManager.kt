@@ -197,8 +197,8 @@ object AppUpdateParser {
 }
 
 /**
- * Play-policy-compliant app update checker and notification manager.
- * Never downloads or executes APKs inside the app; directs users to the verified HTTPS release page.
+ * Release metadata checker and notification manager.
+ * APK download, validation, and Android PackageInstaller handoff are owned by AppUpdateInstaller.
  */
 class AppUpdateManager(
     private val context: Context,
