@@ -55,7 +55,11 @@ fun AppUpdateBanner(
     info: AppUpdateInfo,
     onOpenUpdateSheet: () -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    headline: String? = null,
+    statusText: String = "Safe upgrade · Library & progress kept",
+    ctaText: String = "Update",
+    canDismiss: Boolean = true
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -83,7 +87,7 @@ fun AppUpdateBanner(
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.update_banner_title, info.versionName),
+                    text = headline ?: stringResource(R.string.update_banner_title, info.versionName),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -91,7 +95,7 @@ fun AppUpdateBanner(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "Safe upgrade · Library & progress kept",
+                    text = statusText,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
                     maxLines = 1,
@@ -107,25 +111,27 @@ fun AppUpdateBanner(
                     .testTag("app_update_banner_cta")
             ) {
                 Text(
-                    text = stringResource(R.string.update_banner_cta),
+                    text = ctaText,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 )
             }
-            androidx.compose.material3.IconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("app_update_banner_dismiss")
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Close,
-                    contentDescription = "Dismiss update banner",
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(18.dp)
-                )
+            if (canDismiss) {
+                androidx.compose.material3.IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("app_update_banner_dismiss")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = "Dismiss update banner",
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }
