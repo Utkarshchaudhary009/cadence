@@ -101,7 +101,13 @@ class AppUpdateInstaller(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             appContext.packageManager.canRequestPackageInstalls()
         } else {
-            true
+            @Suppress("DEPRECATION")
+            val installNonMarketApps = Settings.Secure.getInt(
+                appContext.contentResolver,
+                Settings.Secure.INSTALL_NON_MARKET_APPS,
+                0
+            )
+            installNonMarketApps == 1
         }
 
     fun buildManageUnknownSourcesIntent(): Intent =
@@ -139,10 +145,14 @@ class AppUpdateInstaller(
             val cached = cachedApkFile(info)
             if (cached.exists()) {
                 _state.value = AppUpdateInstallState.Verifying(info)
-                val reusable = runCatching {
+                val reusable = try {
                     verifyAndInspectApk(info, cached)
                     true
-                }.getOrDefault(false)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    false
+                }
                 if (reusable) {
                     verifiedApkFile = cached
                     continueToInstallOrPermission(info, cached)
@@ -162,8 +172,23 @@ class AppUpdateInstaller(
 
         monitorJob?.cancel()
         monitorJob = null
-        if (activeDownloadId != INVALID_DOWNLOAD_ID) {
-            runCatching { downloadManager.remove(activeDownloadId) }
+        val downloadId = activeDownloadId
+        if (downloadId != INVALID_DOWNLOAD_ID) {
+            val removed = runCatching { downloadManager.remove(downloadId) }
+            if (removed.isFailure) {
+                // Keep tracking the task so a failed cancellation cannot orphan a background
+                // download; the next cancel attempt can retry removing it.
+                Log.w(TAG, "Could not remove active download", removed.exceptionOrNull())
+                val info = when (current) {
+                    is AppUpdateInstallState.Downloading -> current.info
+                    is AppUpdateInstallState.Verifying -> current.info
+                }
+                val destination = activeDownloadFile
+                if (destination != null) {
+                    monitorJob = scope.launch { monitorDownload(downloadId, info, destination) }
+                }
+                return
+            }
         }
         activeDownloadFile?.delete()
         activeDownloadId = INVALID_DOWNLOAD_ID
@@ -183,19 +208,22 @@ class AppUpdateInstaller(
         monitorJob = scope.launch {
             val file = current.apkFile
             if (file.exists()) {
-                runCatching { verifyAndInspectApk(current.info, file) }
-                    .onSuccess {
-                        verifiedApkFile = file
-                        installVerifiedApk(current.info, file)
-                    }
-                    .onFailure { error ->
-                        file.delete()
-                        _state.value = AppUpdateInstallState.Failed(
-                            current.info,
-                            error.message ?: "The downloaded APK could not be verified."
-                        )
-                    }
+                try {
+                    verifyAndInspectApk(current.info, file)
+                    verifiedApkFile = file
+                    installVerifiedApk(current.info, file)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    file.delete()
+                    _state.value = AppUpdateInstallState.Failed(
+                        current.info,
+                        error.message ?: "The downloaded APK could not be verified."
+                    )
+                }
             } else {
+                monitorJob = null
+                _state.value = AppUpdateInstallState.Idle
                 startUpdate(current.info)
             }
         }
@@ -334,6 +362,8 @@ class AppUpdateInstaller(
                 totalBytes = info.apkSizeBytes
             )
             monitorJob = scope.launch { monitorDownload(id, info, downloadFile) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             Log.e(TAG, "Could not enqueue APK download", error)
             _state.value = AppUpdateInstallState.Failed(
@@ -349,7 +379,19 @@ class AppUpdateInstaller(
         destination: File
     ) {
         while (currentCoroutineContext().isActive) {
-            val snapshot = queryDownload(downloadId)
+            val snapshot = try {
+                queryDownload(downloadId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not query download status", error)
+                failDownload(
+                    info,
+                    destination,
+                    "Android could not report the download progress. Retry the update."
+                )
+                return
+            }
             if (snapshot == null) {
                 failDownload(info, destination, "Android's download task is no longer available. Retry the update.")
                 return
@@ -501,6 +543,20 @@ class AppUpdateInstaller(
             }
             if (info.versionCode > 0 && archivedVersion != info.versionCode.toLong()) {
                 throw IllegalStateException("The APK version does not match the release manifest.")
+            }
+            if (info.versionCode <= 0 && info.versionName.isNotBlank()) {
+                val archivedName = archivedInfo.versionName.orEmpty()
+                    .trim()
+                    .removePrefix("v")
+                    .removePrefix("V")
+                val expectedName = info.versionName.trim()
+                    .removePrefix("v")
+                    .removePrefix("V")
+                if (archivedName.isBlank() ||
+                    AppUpdateParser.compareSemver(archivedName, expectedName) != 0
+                ) {
+                    throw IllegalStateException("The APK version does not match the release manifest.")
+                }
             }
 
             val installed = appContext.packageManager.getPackageInfo(appContext.packageName, 0)

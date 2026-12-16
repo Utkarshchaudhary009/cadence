@@ -120,6 +120,7 @@ class AppUpdateUiTest {
             }
         }
 
+        compose.onNodeWithText("Allow from this source", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Allow and continue").performClick()
         assertEquals(1, openedSettings)
     }
@@ -140,5 +141,77 @@ class AppUpdateUiTest {
         compose.onNodeWithText(
             "Your library, listening progress, bookmarks, and voice settings are preserved when updating."
         ).assertIsDisplayed()
+    }
+    @Test
+    fun bottomSheet_unknownDownloadSizeHidesZeroPercent() {
+        val info = TestData.updateInfo()
+        compose.setContent {
+            CadenceTheme {
+                AppUpdateBottomSheet(
+                    info = info,
+                    currentVersionLabel = "v1.3.0 (8)",
+                    onInstallUpdate = {},
+                    onDismiss = {},
+                    installState = AppUpdateInstallState.Downloading(
+                        info = info,
+                        progressPercent = 0,
+                        bytesDownloaded = 512L,
+                        totalBytes = 0L
+                    )
+                )
+            }
+        }
+
+        compose.onNodeWithText("512 B").assertIsDisplayed()
+        compose.onNodeWithText("0%").assertDoesNotExist()
+    }
+
+    @Test
+    fun bottomSheet_signatureConflictDoesNotOfferRetry() {
+        var retries = 0
+        var openedRelease = 0
+        val info = TestData.updateInfo()
+        compose.setContent {
+            CadenceTheme {
+                AppUpdateBottomSheet(
+                    info = info,
+                    currentVersionLabel = "v1.3.0 (8)",
+                    onInstallUpdate = { retries++ },
+                    onDismiss = {},
+                    onOpenReleasePage = { openedRelease++ },
+                    installState = AppUpdateInstallState.Failed(
+                        info = info,
+                        message = "Signing key mismatch",
+                        isSignatureConflict = true
+                    )
+                )
+            }
+        }
+
+        compose.onNodeWithText("Try again").assertDoesNotExist()
+        compose.onNodeWithTag("update_retry_button").performClick()
+        assertEquals(0, retries)
+        assertEquals(1, openedRelease)
+    }
+
+    @Test
+    fun bottomSheet_ignoresInstallerStateFromOlderReleases() {
+        val oldInfo = TestData.updateInfo(versionCode = 9, versionName = "1.4.0")
+        val newInfo = TestData.updateInfo(versionCode = 10, versionName = "1.5.0")
+        var installs = 0
+        compose.setContent {
+            CadenceTheme {
+                AppUpdateBottomSheet(
+                    info = newInfo,
+                    currentVersionLabel = "v1.3.0 (8)",
+                    onInstallUpdate = { installs++ },
+                    onDismiss = {},
+                    installState = AppUpdateInstallState.Completed(oldInfo)
+                )
+            }
+        }
+
+        compose.onNodeWithTag("app_update_install_button").performClick()
+        assertEquals(1, installs)
     }
 }

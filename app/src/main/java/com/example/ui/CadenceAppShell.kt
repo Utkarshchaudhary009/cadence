@@ -108,6 +108,8 @@ fun AuthenticatedCadenceApp(
     user: FirebaseUser?,
     pendingSharePayload: PendingSharePayload? = null,
     onConsumeSharePayload: () -> Unit = {},
+    openUpdateRequest: Boolean = false,
+    onConsumeOpenUpdate: () -> Unit = {},
     onGuestSignedIn: () -> Unit = {},
     onSignedOut: () -> Unit = {}
 ) {
@@ -192,7 +194,7 @@ fun AuthenticatedCadenceApp(
     }
 
     val availableUpdate = updateState as? UpdateCheckState.UpdateAvailable
-    val installInfo: AppUpdateInfo? = when (val state = updateInstallState) {
+    val rawInstallInfo: AppUpdateInfo? = when (val state = updateInstallState) {
         is AppUpdateInstallState.Downloading -> state.info
         is AppUpdateInstallState.Verifying -> state.info
         is AppUpdateInstallState.NeedsInstallPermission -> state.info
@@ -204,8 +206,28 @@ fun AuthenticatedCadenceApp(
     }
     val displayUpdateInfo = when (updateInstallState) {
         AppUpdateInstallState.Idle,
-        is AppUpdateInstallState.Completed -> availableUpdate?.info ?: installInfo
-        else -> installInfo ?: availableUpdate?.info
+        is AppUpdateInstallState.Completed -> availableUpdate?.info ?: rawInstallInfo
+        else -> rawInstallInfo ?: availableUpdate?.info
+    }
+    val effectiveInstallState = if (
+        rawInstallInfo != null &&
+        displayUpdateInfo != null &&
+        rawInstallInfo.versionKey == displayUpdateInfo.versionKey
+    ) {
+        updateInstallState
+    } else {
+        AppUpdateInstallState.Idle
+    }
+    val installInfo: AppUpdateInfo? = when (effectiveInstallState) {
+        AppUpdateInstallState.Idle -> null
+        else -> rawInstallInfo
+    }
+
+    LaunchedEffect(openUpdateRequest, displayUpdateInfo) {
+        if (openUpdateRequest && displayUpdateInfo != null) {
+            showUpdateSheet = true
+            onConsumeOpenUpdate()
+        }
     }
 
     // Present release notes once per published version, then let the banner remain unobtrusive.
@@ -400,7 +422,7 @@ fun AuthenticatedCadenceApp(
 
                             // A single update surface covers both newly available releases and
                             // recovered in-progress installer tasks.
-                            val activeInstallerState = updateInstallState !is AppUpdateInstallState.Idle
+                            val activeInstallerState = effectiveInstallState !is AppUpdateInstallState.Idle
                             val showAvailableBanner = availableUpdate != null &&
                                 !availableUpdate.bannerDismissed
                             val showInstallerBanner = installInfo != null &&
@@ -412,7 +434,7 @@ fun AuthenticatedCadenceApp(
                                     (showAvailableBanner || showInstallerBanner)
                             ) {
                                 if (bannerInfo != null) {
-                                    val (headline, statusText, ctaText) = when (val state = updateInstallState) {
+                                    val (headline, statusText, ctaText) = when (val state = effectiveInstallState) {
                                         is AppUpdateInstallState.Downloading -> Triple(
                                             "Updating Cadence",
                                             if (state.isPaused) "Waiting for Android to resume…" else "Downloading · ${state.progressPercent}%",
@@ -754,7 +776,7 @@ fun AuthenticatedCadenceApp(
             AppUpdateBottomSheet(
                 info = displayUpdateInfo,
                 currentVersionLabel = viewModel.currentAppVersionLabel,
-                installState = updateInstallState,
+                installState = effectiveInstallState,
                 onInstallUpdate = { viewModel.startAppUpdate(displayUpdateInfo) },
                 onCancelDownload = { viewModel.cancelAppUpdate() },
                 onOpenInstallPermissionSettings = {

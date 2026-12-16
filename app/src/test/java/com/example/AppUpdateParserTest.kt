@@ -135,6 +135,58 @@ class AppUpdateParserTest {
         assertTrue(info.hasInstallableApk)
     }
 
+
+    @Test
+    fun parseGitHubReleaseJson_parsesDigestAndFallsBackForDebugOnlyAssets() {
+        val sha = "b".repeat(64)
+        val withDigest = """
+            {
+              "tag_name": "v1.0.13",
+              "draft": false,
+              "html_url": "https://github.com/acme/cadence/releases/tag/v1.0.13",
+              "body": "### Cadence 1.0.13 (Build 113)",
+              "assets": [
+                {
+                  "name": "cadence-v1.0.13-release.apk",
+                  "size": 2048,
+                  "digest": "sha256:$sha",
+                  "browser_download_url": "https://github.com/acme/cadence/releases/download/v1.0.13/cadence-v1.0.13-release.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+        val info = AppUpdateParser.parseGitHubReleaseJson(withDigest)
+        assertNotNull(info)
+        assertEquals(sha, info!!.sha256)
+        assertEquals(2048L, info.apkSizeBytes)
+
+        val malformedDigest = withDigest.replace("sha256:$sha", "sha256:not-a-digest")
+        assertNull(AppUpdateParser.parseGitHubReleaseJson(malformedDigest))
+
+        val debugOnly = """
+            {
+              "tag_name": "v1.0.14",
+              "draft": false,
+              "html_url": "https://github.com/acme/cadence/releases/tag/v1.0.14",
+              "body": "### Cadence 1.0.14 (Build 114)",
+              "assets": [
+                {
+                  "name": "cadence-v1.0.14-debug.apk",
+                  "size": 1000,
+                  "browser_download_url": "https://github.com/acme/cadence/releases/download/v1.0.14/cadence-v1.0.14-debug.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+        val fallback = AppUpdateParser.parseGitHubReleaseJson(debugOnly)
+        assertNotNull(fallback)
+        assertFalse(fallback!!.hasInstallableApk)
+        assertEquals(
+            "https://github.com/acme/cadence/releases/tag/v1.0.14",
+            fallback.downloadUrl
+        )
+    }
+
     @Test
     fun isSafeHttpsUrl_rejectsMalformedHostsAndEmbeddedCredentials() {
         assertTrue(AppUpdateParser.isSafeHttpsUrl("https://github.com/acme/cadence/releases"))

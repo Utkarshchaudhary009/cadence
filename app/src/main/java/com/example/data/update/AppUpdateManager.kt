@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.BuildConfig
+import com.example.MainActivity
 import com.example.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -116,6 +117,7 @@ object AppUpdateParser {
 
         var apkUrl = ""
         var apkSizeBytes = 0L
+        var apkSha256 = ""
         val assets = json.optJSONArray("assets")
         if (assets != null) {
             for (i in 0 until assets.length()) {
@@ -124,9 +126,13 @@ object AppUpdateParser {
                 val url = asset.optString("browser_download_url").trim()
                 // Do not select a debug-signed APK for an in-place update.
                 if (name.endsWith(".apk") && !name.contains("debug") && isSafeHttpsUrl(url)) {
+                    val digest = asset.optString("digest").trim()
+                    val assetSha256 = parseSha256Digest(digest)
+                    if (digest.isNotBlank() && assetSha256 == null) return null
                     if (apkUrl.isBlank() || name.endsWith("-release.apk")) {
                         apkUrl = url
                         apkSizeBytes = asset.optLong("size", 0L).coerceAtLeast(0L)
+                        apkSha256 = assetSha256.orEmpty()
                     }
                 }
             }
@@ -148,8 +154,17 @@ object AppUpdateParser {
             downloadUrl = apkUrl.ifBlank { releasePageUrl },
             publishedAt = publishedAt,
             preserveData = true,
+            sha256 = apkSha256,
             apkSizeBytes = apkSizeBytes
         )
+    }
+
+    private fun parseSha256Digest(raw: String): String? {
+        if (raw.isBlank()) return null
+        val hex = raw.trim().substringAfter(':', missingDelimiterValue = "").trim()
+        if (hex.isEmpty() || !raw.trim().startsWith("sha256:", ignoreCase = true)) return null
+        if (!hex.matches(Regex("^[a-fA-F0-9]{64}$"))) return null
+        return hex.lowercase()
     }
 
     fun isNewerVersion(
@@ -338,18 +353,22 @@ class AppUpdateManager(
         if (!hasNotificationPermission()) return
         if (prefs.getString(KEY_NOTIFIED_VERSION, null) == info.versionKey) return
 
-        val openUrl = info.preferredOpenUrl
-        if (!AppUpdateParser.isSafeHttpsUrl(openUrl)) return
+        fun openUpdateIntent(context: Context): Intent =
+            Intent(context, MainActivity::class.java).apply {
+                action = MainActivity.ACTION_OPEN_UPDATE
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+            }
 
         ensureNotificationChannel()
 
-        val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(openUrl)).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
         val pendingIntent = PendingIntent.getActivity(
             appContext,
             NOTIFICATION_ID,
-            viewIntent,
+            openUpdateIntent(appContext),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 

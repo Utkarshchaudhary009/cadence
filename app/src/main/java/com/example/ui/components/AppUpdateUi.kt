@@ -58,7 +58,7 @@ fun AppUpdateBanner(
     modifier: Modifier = Modifier,
     headline: String? = null,
     statusText: String = "Safe upgrade · Library & progress kept",
-    ctaText: String = "Update",
+    ctaText: String? = null,
     canDismiss: Boolean = true
 ) {
     Surface(
@@ -111,7 +111,7 @@ fun AppUpdateBanner(
                     .testTag("app_update_banner_cta")
             ) {
                 Text(
-                    text = ctaText,
+                    text = ctaText ?: stringResource(R.string.update_banner_cta),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onPrimary,
@@ -149,10 +149,18 @@ fun AppUpdateBottomSheet(
     onOpenInstallPermissionSettings: () -> Unit = {},
     onOpenReleasePage: () -> Unit = {}
 ) {
-    val isBusy = installState is AppUpdateInstallState.Downloading ||
-        installState is AppUpdateInstallState.Verifying ||
-        installState is AppUpdateInstallState.Installing ||
-        installState is AppUpdateInstallState.WaitingUserConfirmation
+    val effectiveInstallState = when (val state = installState) {
+        AppUpdateInstallState.Idle -> AppUpdateInstallState.Idle
+        else -> if (state.infoOrNull?.versionKey == info.versionKey) {
+            state
+        } else {
+            AppUpdateInstallState.Idle
+        }
+    }
+    val isBusy = effectiveInstallState is AppUpdateInstallState.Downloading ||
+        effectiveInstallState is AppUpdateInstallState.Verifying ||
+        effectiveInstallState is AppUpdateInstallState.Installing ||
+        effectiveInstallState is AppUpdateInstallState.WaitingUserConfirmation
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -254,7 +262,7 @@ fun AppUpdateBottomSheet(
 
             UpdateInstallAction(
                 info = info,
-                state = installState,
+                state = effectiveInstallState,
                 onInstall = onInstallUpdate,
                 onCancel = onCancelDownload,
                 onOpenPermissionSettings = onOpenInstallPermissionSettings,
@@ -271,7 +279,7 @@ fun AppUpdateBottomSheet(
                         .testTag("app_update_later_button")
                 ) {
                     Text(
-                        text = if (installState is AppUpdateInstallState.Completed) "Done" else stringResource(R.string.update_sheet_later),
+                        text = if (effectiveInstallState is AppUpdateInstallState.Completed) "Done" else stringResource(R.string.update_sheet_later),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -318,12 +326,14 @@ private fun UpdateInstallAction(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Text(
-                        text = "${state.progressPercent}%",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    if (state.totalBytes > 0L) {
+                        Text(
+                            text = "${state.progressPercent}%",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
                 if (state.totalBytes > 0L) {
                     LinearProgressIndicator(
@@ -477,20 +487,23 @@ private fun UpdateInstallAction(
                         )
                     }
                 }
+                val canRetry = info.hasInstallableApk && !state.isSignatureConflict
                 Button(
-                    onClick = if (info.hasInstallableApk) onInstall else onOpenReleasePage,
+                    onClick = if (canRetry) onInstall else onOpenReleasePage,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
                         .testTag("update_retry_button")
                 ) {
-                    Text(if (info.hasInstallableApk) "Try again" else "Open release page")
+                    Text(if (canRetry) "Try again" else "Open release page")
                 }
-                TextButton(
-                    onClick = onOpenReleasePage,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Open GitHub release")
+                if (canRetry) {
+                    TextButton(
+                        onClick = onOpenReleasePage,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Open release page")
+                    }
                 }
             }
 
@@ -509,7 +522,7 @@ private fun UpdateInstallAction(
                 ) {
                     Icon(Icons.Outlined.Download, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (info.hasInstallableApk) "Download and install update" else "Open GitHub release")
+                    Text(if (info.hasInstallableApk) "Download and install update" else "Open release page")
                 }
             }
         }
@@ -533,6 +546,18 @@ private fun UpdateProgressMessage(title: String, subtitle: String) {
         }
     }
 }
+
+private val AppUpdateInstallState.infoOrNull: AppUpdateInfo?
+    get() = when (this) {
+        AppUpdateInstallState.Idle -> null
+        is AppUpdateInstallState.Downloading -> info
+        is AppUpdateInstallState.Verifying -> info
+        is AppUpdateInstallState.NeedsInstallPermission -> info
+        is AppUpdateInstallState.Installing -> info
+        is AppUpdateInstallState.WaitingUserConfirmation -> info
+        is AppUpdateInstallState.Completed -> info
+        is AppUpdateInstallState.Failed -> info
+    }
 
 private fun formatUpdateBytes(bytes: Long): String {
     if (bytes < 1024L) return "$bytes B"

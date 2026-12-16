@@ -39,6 +39,8 @@ class MainActivity : ComponentActivity() {
 
     private val _pendingSharePayload = MutableStateFlow<PendingSharePayload?>(null)
     private val pendingSharePayload: StateFlow<PendingSharePayload?> = _pendingSharePayload.asStateFlow()
+    private val _pendingOpenUpdate = MutableStateFlow(false)
+    private val pendingOpenUpdate: StateFlow<Boolean> = _pendingOpenUpdate.asStateFlow()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,14 +49,18 @@ class MainActivity : ComponentActivity() {
         configureAppCheck(this, intent)
 
         extractSharePayload(intent)?.let { _pendingSharePayload.value = it }
+        consumeOpenUpdateIntent(intent)
 
         enableEdgeToEdge()
 
         setContent {
             val sharedPayload by pendingSharePayload.collectAsStateWithLifecycle()
+            val openUpdate by pendingOpenUpdate.collectAsStateWithLifecycle()
             CadenceRoot(
                 pendingSharePayload = sharedPayload,
-                onConsumeSharePayload = { _pendingSharePayload.value = null }
+                onConsumeSharePayload = { _pendingSharePayload.value = null },
+                openUpdateRequest = openUpdate,
+                onConsumeOpenUpdate = { _pendingOpenUpdate.value = false }
             )
         }
     }
@@ -70,6 +76,13 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         extractSharePayload(intent)?.let { _pendingSharePayload.value = it }
+        consumeOpenUpdateIntent(intent)
+    }
+
+    private fun consumeOpenUpdateIntent(intent: Intent?) {
+        if (intent?.action == ACTION_OPEN_UPDATE) {
+            _pendingOpenUpdate.value = true
+        }
     }
 
     private fun extractSharePayload(intent: Intent?): PendingSharePayload? {
@@ -101,12 +114,18 @@ class MainActivity : ComponentActivity() {
 
         return streamUri?.let { PendingSharePayload.SharedFileUri(it) }
     }
+
+    companion object {
+        const val ACTION_OPEN_UPDATE = "com.example.cadence.ACTION_OPEN_UPDATE"
+    }
 }
 
 @Composable
 private fun CadenceRoot(
     pendingSharePayload: PendingSharePayload?,
-    onConsumeSharePayload: () -> Unit
+    onConsumeSharePayload: () -> Unit,
+    openUpdateRequest: Boolean = false,
+    onConsumeOpenUpdate: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val prefs = remember(context) {
@@ -142,6 +161,8 @@ private fun CadenceRoot(
                     user = signedInUser,
                     pendingSharePayload = pendingSharePayload,
                     onConsumeSharePayload = onConsumeSharePayload,
+                    openUpdateRequest = openUpdateRequest,
+                    onConsumeOpenUpdate = onConsumeOpenUpdate,
                     onSignedOut = {
                         updateGuestMode(false)
                     }
@@ -155,6 +176,8 @@ private fun CadenceRoot(
                     user = null,
                     pendingSharePayload = pendingSharePayload,
                     onConsumeSharePayload = onConsumeSharePayload,
+                    openUpdateRequest = openUpdateRequest,
+                    onConsumeOpenUpdate = onConsumeOpenUpdate,
                     onGuestSignedIn = {
                         updateGuestMode(false)
                         currentUser = Firebase.auth.currentUser
