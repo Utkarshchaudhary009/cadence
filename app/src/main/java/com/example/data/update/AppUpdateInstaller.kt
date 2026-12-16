@@ -132,6 +132,8 @@ class AppUpdateInstaller(
 
         activeInfo = info
         persistInfo(info)
+        // Move out of Idle synchronously so a double tap cannot enqueue two downloads.
+        _state.value = AppUpdateInstallState.Verifying(info)
         monitorJob?.cancel()
         monitorJob = scope.launch {
             val cached = cachedApkFile(info)
@@ -175,6 +177,8 @@ class AppUpdateInstaller(
     fun resumeIfPermissionGranted() {
         val current = _state.value as? AppUpdateInstallState.NeedsInstallPermission ?: return
         if (!canRequestPackageInstalls()) return
+        // Prevent repeated onResume callbacks from creating parallel PackageInstaller sessions.
+        _state.value = AppUpdateInstallState.Verifying(current.info)
         monitorJob?.cancel()
         monitorJob = scope.launch {
             val file = current.apkFile
@@ -220,11 +224,18 @@ class AppUpdateInstaller(
                     runCatching { appContext.startActivity(confirmIntent) }
                         .onFailure { error ->
                             Log.w(TAG, "Could not open Android's update confirmation", error)
+                            clearPersistedUpdate(deleteApk = false)
                             _state.value = AppUpdateInstallState.Failed(
                                 info,
                                 "Android is ready to confirm the update, but its confirmation screen could not be opened. Retry from Cadence."
                             )
                         }
+                } else {
+                    clearPersistedUpdate(deleteApk = false)
+                    _state.value = AppUpdateInstallState.Failed(
+                        info,
+                        "Android did not provide the update confirmation screen. Retry from Cadence."
+                    )
                 }
             }
 
