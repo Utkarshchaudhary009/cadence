@@ -59,6 +59,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        (application as? CadenceApplication)
+            ?.appUpdateInstaller
+            ?.resumeIfPermissionGranted()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
