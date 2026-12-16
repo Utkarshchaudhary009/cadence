@@ -245,8 +245,14 @@ class AppUpdateInstaller(
             }
 
             PackageInstaller.STATUS_FAILURE_ABORTED -> {
-                clearPersistedUpdate(deleteApk = true)
-                _state.value = AppUpdateInstallState.Idle
+                // Keep the verified APK for a quick retry. Android may report this when the
+                // user declines the installer or when an OS/package-verification step blocks it.
+                clearPersistedUpdate(deleteApk = false)
+                _state.value = AppUpdateInstallState.Failed(
+                    info,
+                    message?.takeIf { it.isNotBlank() }
+                        ?: "Installation was cancelled or blocked by Android. You can retry the update."
+                )
             }
 
             PackageInstaller.STATUS_FAILURE_CONFLICT -> {
