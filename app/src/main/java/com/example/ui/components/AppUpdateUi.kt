@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,17 +14,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -40,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.update.AppUpdateInfo
+import com.example.data.update.AppUpdateInstallState
 
 @Composable
 fun AppUpdateBanner(
@@ -105,7 +114,7 @@ fun AppUpdateBanner(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 )
             }
-            IconButton(
+            androidx.compose.material3.IconButton(
                 onClick = onDismiss,
                 modifier = Modifier
                     .size(48.dp)
@@ -128,15 +137,29 @@ fun AppUpdateBottomSheet(
     info: AppUpdateInfo,
     currentVersionLabel: String,
     onInstallUpdate: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    installState: AppUpdateInstallState = AppUpdateInstallState.Idle,
+    onCancelDownload: () -> Unit = {},
+    onOpenInstallPermissionSettings: () -> Unit = {},
+    onOpenReleasePage: () -> Unit = {}
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val isBusy = installState is AppUpdateInstallState.Downloading ||
+        installState is AppUpdateInstallState.Verifying ||
+        installState is AppUpdateInstallState.Installing ||
+        installState is AppUpdateInstallState.WaitingUserConfirmation
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 8.dp)
                 .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 8.dp)
+                .testTag("app_update_sheet"),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -147,31 +170,33 @@ fun AppUpdateBottomSheet(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier.size(48.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.SystemUpdate,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(12.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.SystemUpdate,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.update_sheet_title),
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     val buildSuffix = if (info.versionCode > 0) " · Build ${info.versionCode}" else ""
+                    val sizeSuffix = if (info.apkSizeBytes > 0L) " · ${formatUpdateBytes(info.apkSizeBytes)}" else ""
                     Text(
-                        text = "Version ${info.versionName}$buildSuffix (installed: $currentVersionLabel)",
+                        text = "Version ${info.versionName}${buildSuffix}${sizeSuffix} (installed: $currentVersionLabel)",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
-
-            // Zero-data-loss assurance banner
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
@@ -180,7 +205,8 @@ fun AppUpdateBottomSheet(
             ) {
                 Row(
                     modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.VerifiedUser,
@@ -188,69 +214,314 @@ fun AppUpdateBottomSheet(
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp)
                     )
-                    Spacer(Modifier.width(10.dp))
                     Text(
-                        text = stringResource(R.string.update_sheet_data_safe),
+                        text = if (info.preserveData) {
+                            stringResource(R.string.update_sheet_data_safe)
+                        } else {
+                            "Install the update in place. Do not uninstall Cadence during an update."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
-
-            Text(
-                text = "What's new",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(8.dp))
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = info.releaseNotes,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(14.dp)
-                )
-            }
-
-            Spacer(Modifier.height(22.dp))
-
-            Button(
-                onClick = onInstallUpdate,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.onSurface,
-                    contentColor = MaterialTheme.colorScheme.surface
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("app_update_install_button")
-            ) {
-                Text(stringResource(R.string.update_sheet_cta))
-            }
-
-            Spacer(Modifier.height(6.dp))
-
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("app_update_later_button")
-            ) {
-                Text(
-                    text = stringResource(R.string.update_sheet_later),
+                    text = "What's new",
+                    style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = info.releaseNotes.ifBlank { "Performance improvements and bug fixes." },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
             }
 
-            Spacer(Modifier.height(14.dp))
+            UpdateInstallAction(
+                info = info,
+                state = installState,
+                onInstall = onInstallUpdate,
+                onCancel = onCancelDownload,
+                onOpenPermissionSettings = onOpenInstallPermissionSettings,
+                onOpenReleasePage = onOpenReleasePage
+            )
+
+            if (!isBusy) {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .testTag("app_update_later_button")
+                ) {
+                    Text(
+                        text = if (installState is AppUpdateInstallState.Completed) "Done" else stringResource(R.string.update_sheet_later),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
         }
     }
+}
+
+@Composable
+private fun UpdateInstallAction(
+    info: AppUpdateInfo,
+    state: AppUpdateInstallState,
+    onInstall: () -> Unit,
+    onCancel: () -> Unit,
+    onOpenPermissionSettings: () -> Unit,
+    onOpenReleasePage: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        when (state) {
+            is AppUpdateInstallState.Downloading -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Downloading Cadence…",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (state.totalBytes > 0L) {
+                                "${formatUpdateBytes(state.bytesDownloaded)} of ${formatUpdateBytes(state.totalBytes)}"
+                            } else {
+                                formatUpdateBytes(state.bytesDownloaded)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = "${state.progressPercent}%",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                LinearProgressIndicator(
+                    progress = { (state.progressPercent / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(CircleShape)
+                )
+                FilledTonalButton(
+                    onClick = onCancel,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                        .testTag("update_cancel_download_button")
+                ) {
+                    Text("Cancel download")
+                }
+            }
+
+            is AppUpdateInstallState.Verifying -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Column {
+                        Text(
+                            text = "Verifying update",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (info.sha256.isNotBlank()) {
+                                "Checking SHA-256 and APK package details…"
+                            } else {
+                                "Checking APK package and version. Android will verify the signing key…"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+
+            is AppUpdateInstallState.NeedsInstallPermission -> {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Security,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "Android needs one-time permission for Cadence to install updates. Enable “Allow from this source”; Cadence will continue automatically when you return.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                Button(
+                    onClick = onOpenPermissionSettings,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("update_allow_install_permission_button")
+                ) {
+                    Icon(Icons.Outlined.Security, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Allow and continue")
+                }
+            }
+
+            is AppUpdateInstallState.Installing -> {
+                UpdateProgressMessage(
+                    title = "Preparing installation",
+                    subtitle = "Android is applying the update in place. Your local library stays on this device."
+                )
+            }
+
+            is AppUpdateInstallState.WaitingUserConfirmation -> {
+                UpdateProgressMessage(
+                    title = "Confirm in Android",
+                    subtitle = "The Android installer is open. Review the app details and tap Update to finish."
+                )
+            }
+
+            is AppUpdateInstallState.Completed -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "Cadence is updated",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "You're on version ${state.info.versionName}.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            is AppUpdateInstallState.Failed -> {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                        Text(
+                            text = state.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
+                Button(
+                    onClick = if (info.hasInstallableApk) onInstall else onOpenReleasePage,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("update_retry_button")
+                ) {
+                    Text(if (info.hasInstallableApk) "Try again" else "Open release page")
+                }
+                TextButton(
+                    onClick = onOpenReleasePage,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Open GitHub release")
+                }
+            }
+
+            AppUpdateInstallState.Idle -> {
+                Button(
+                    onClick = if (info.hasInstallableApk) onInstall else onOpenReleasePage,
+                    enabled = true,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("app_update_install_button")
+                ) {
+                    Icon(Icons.Outlined.Download, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (info.hasInstallableApk) "Download and install update" else "Open GitHub release")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateProgressMessage(title: String, subtitle: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+        Column {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+private fun formatUpdateBytes(bytes: Long): String {
+    if (bytes < 1024L) return "$bytes B"
+    val kb = bytes / 1024.0
+    if (kb < 1024.0) return String.format("%.1f KB", kb)
+    return String.format("%.1f MB", kb / 1024.0)
 }
