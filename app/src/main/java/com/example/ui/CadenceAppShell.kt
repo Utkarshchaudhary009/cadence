@@ -467,9 +467,8 @@ fun AuthenticatedCadenceApp(
                                         onDismiss = {
                                             if (installInfo != null && activeInstallerState) {
                                                 dismissedInstallerBannerVersion = installInfo.versionKey
-                                            } else {
-                                                viewModel.dismissUpdateBanner()
                                             }
+                                            viewModel.dismissUpdateBanner()
                                         }
                                     )
                                 }
