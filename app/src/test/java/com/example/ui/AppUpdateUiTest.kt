@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.example.data.update.AppUpdateInstallState
 import com.example.ui.components.AppUpdateBanner
 import com.example.ui.components.AppUpdateBottomSheet
 import com.example.ui.theme.CadenceTheme
@@ -69,6 +70,58 @@ class AppUpdateUiTest {
 
         assertEquals(1, installs)
         assertEquals(1, sheetDismisses)
+    }
+
+    @Test
+    fun bottomSheet_showsDownloadProgressAndAllowsCancellation() {
+        var cancelled = 0
+        val info = TestData.updateInfo(versionName = "1.4.0")
+        compose.setContent {
+            CadenceTheme {
+                AppUpdateBottomSheet(
+                    info = info,
+                    currentVersionLabel = "v1.3.0 (8)",
+                    onInstallUpdate = {},
+                    onDismiss = {},
+                    installState = AppUpdateInstallState.Downloading(
+                        info = info,
+                        progressPercent = 42,
+                        bytesDownloaded = 50L,
+                        totalBytes = 100L
+                    ),
+                    onCancelDownload = { cancelled++ }
+                )
+            }
+        }
+
+        compose.onNodeWithText("Downloading Cadence…").assertIsDisplayed()
+        compose.onNodeWithText("42%").assertIsDisplayed()
+        compose.onNodeWithTag("update_cancel_download_button").performClick()
+        assertEquals(1, cancelled)
+    }
+
+    @Test
+    fun bottomSheet_guidesUserThroughInstallPermission() {
+        var openedSettings = 0
+        val info = TestData.updateInfo()
+        compose.setContent {
+            CadenceTheme {
+                AppUpdateBottomSheet(
+                    info = info,
+                    currentVersionLabel = "v1.0.0 (1)",
+                    onInstallUpdate = {},
+                    onDismiss = {},
+                    installState = AppUpdateInstallState.NeedsInstallPermission(
+                        info = info,
+                        apkFile = java.io.File("cadence-update.apk")
+                    ),
+                    onOpenInstallPermissionSettings = { openedSettings++ }
+                )
+            }
+        }
+
+        compose.onNodeWithText("Allow and continue").performClick()
+        assertEquals(1, openedSettings)
     }
 
     @Test
