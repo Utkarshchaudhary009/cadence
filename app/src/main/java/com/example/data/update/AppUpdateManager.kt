@@ -237,6 +237,13 @@ class AppUpdateManager(
         prefs.edit().putString(KEY_DISMISSED_VERSION, versionKey).apply()
     }
 
+    fun hasShownUpdateDetailsFor(versionKey: String): Boolean =
+        prefs.getString(KEY_SHOWN_DETAILS_VERSION, null) == versionKey
+
+    fun markUpdateDetailsShownFor(versionKey: String) {
+        prefs.edit().putString(KEY_SHOWN_DETAILS_VERSION, versionKey).apply()
+    }
+
     fun shouldRunAutomaticCheck(minIntervalMillis: Long = AUTO_CHECK_INTERVAL_MILLIS): Boolean {
         if (!isUpdateSourceConfigured) return false
         val last = lastCheckedMillis()
@@ -413,6 +420,7 @@ class AppUpdateManager(
         private const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
         private const val KEY_LAST_CHECKED_MILLIS = "last_checked_millis"
         private const val KEY_DISMISSED_VERSION = "dismissed_version"
+        private const val KEY_SHOWN_DETAILS_VERSION = "shown_update_details_version"
         private const val KEY_NOTIFIED_VERSION = "notified_version"
         private const val CHANNEL_ID = "cadence_app_updates"
         private const val NOTIFICATION_ID = 4201
