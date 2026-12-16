@@ -205,6 +205,7 @@ class AppUpdateInstaller(
         val info = activeInfo ?: readPersistedInfo() ?: return
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                prefs.edit().putBoolean(KEY_INSTALLER_PENDING, true).apply()
                 _state.value = AppUpdateInstallState.WaitingUserConfirmation(info)
                 if (confirmIntent != null) {
                     confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -533,8 +534,11 @@ class AppUpdateInstaller(
                 callback,
                 pendingFlags
             )
+            // Persist before commit: the status callback can arrive after process recreation.
+            prefs.edit().putBoolean(KEY_INSTALLER_PENDING, true).apply()
             openedSession.commit(statusIntent.intentSender)
         } catch (error: Exception) {
+            prefs.edit().putBoolean(KEY_INSTALLER_PENDING, false).apply()
             runCatching { session?.abandon() }
             Log.e(TAG, "PackageInstaller session failed", error)
             _state.value = AppUpdateInstallState.Failed(
@@ -559,6 +563,13 @@ class AppUpdateInstaller(
         activeDownloadId = prefs.getLong(KEY_DOWNLOAD_ID, INVALID_DOWNLOAD_ID)
         activeDownloadFile = prefs.getString(KEY_DOWNLOAD_FILE, null)?.let(::File)
         verifiedApkFile = prefs.getString(KEY_APK_PATH, null)?.let(::File)
+
+        // A PackageInstaller session may already be awaiting Android's confirmation UI. Never
+        // create a second install session when the app process is recreated at this point.
+        if (prefs.getBoolean(KEY_INSTALLER_PENDING, false)) {
+            _state.value = AppUpdateInstallState.WaitingUserConfirmation(info)
+            return
+        }
 
         val restoredDownloadId = activeDownloadId
         val restoredDownloadFile = activeDownloadFile
@@ -661,6 +672,7 @@ class AppUpdateInstaller(
             .putLong(KEY_DOWNLOAD_ID, INVALID_DOWNLOAD_ID)
             .remove(KEY_DOWNLOAD_FILE)
             .remove(KEY_APK_PATH)
+            .remove(KEY_INSTALLER_PENDING)
             .apply()
         if (deleteApk) {
             path?.let { runCatching { File(it).delete() } }
@@ -708,6 +720,7 @@ class AppUpdateInstaller(
         private const val KEY_DOWNLOAD_ID = "download_id"
         private const val KEY_DOWNLOAD_FILE = "download_file"
         private const val KEY_APK_PATH = "verified_apk_path"
+        private const val KEY_INSTALLER_PENDING = "installer_pending"
         private const val POLL_INTERVAL_MS = 600L
         private const val INVALID_DOWNLOAD_ID = -1L
         const val ACTION_INSTALL_RESULT = "com.aistudio.cadence.ACTION_APP_UPDATE_INSTALL_RESULT"
