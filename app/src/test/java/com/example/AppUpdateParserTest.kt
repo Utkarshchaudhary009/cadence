@@ -136,6 +136,14 @@ class AppUpdateParserTest {
     }
 
     @Test
+    fun isSafeHttpsUrl_rejectsMalformedHostsAndEmbeddedCredentials() {
+        assertTrue(AppUpdateParser.isSafeHttpsUrl("https://github.com/acme/cadence/releases"))
+        assertFalse(AppUpdateParser.isSafeHttpsUrl("https:///missing-host.apk"))
+        assertFalse(AppUpdateParser.isSafeHttpsUrl("https://user:secret@example.com/update.apk"))
+        assertFalse(AppUpdateParser.isSafeHttpsUrl("http://example.com/update.apk"))
+    }
+
+    @Test
     fun isNewerVersion_handlesVersionCodeAndSemverAccurately() {
         assertTrue(AppUpdateParser.isNewerVersion(101, "1.0.1", 1, "1.0.0"))
         assertFalse(AppUpdateParser.isNewerVersion(101, "1.0.1", 101, "1.0.1"))
