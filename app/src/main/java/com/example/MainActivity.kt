@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
     private val pendingSharePayload: StateFlow<PendingSharePayload?> = _pendingSharePayload.asStateFlow()
     private val _pendingOpenUpdate = MutableStateFlow(false)
     private val pendingOpenUpdate: StateFlow<Boolean> = _pendingOpenUpdate.asStateFlow()
+    private var openUpdateActionHandled = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,7 +50,10 @@ class MainActivity : ComponentActivity() {
         configureAppCheck(this, intent)
 
         extractSharePayload(intent)?.let { _pendingSharePayload.value = it }
-        consumeOpenUpdateIntent(intent)
+        openUpdateActionHandled = savedInstanceState?.getBoolean(KEY_OPEN_UPDATE_HANDLED) == true
+        if (!openUpdateActionHandled) {
+            consumeOpenUpdateIntent(intent)
+        }
 
         enableEdgeToEdge()
 
@@ -79,9 +83,16 @@ class MainActivity : ComponentActivity() {
         consumeOpenUpdateIntent(intent)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(KEY_OPEN_UPDATE_HANDLED, openUpdateActionHandled)
+        super.onSaveInstanceState(outState)
+    }
+
     private fun consumeOpenUpdateIntent(intent: Intent?) {
         if (intent?.action == ACTION_OPEN_UPDATE) {
             _pendingOpenUpdate.value = true
+            openUpdateActionHandled = true
+            intent.action = null
         }
     }
 
@@ -117,6 +128,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_OPEN_UPDATE = "com.example.cadence.ACTION_OPEN_UPDATE"
+        private const val KEY_OPEN_UPDATE_HANDLED = "open_update_action_handled"
     }
 }
 

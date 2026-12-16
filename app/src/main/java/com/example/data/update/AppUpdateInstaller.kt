@@ -558,9 +558,7 @@ class AppUpdateInstaller(
                 val expectedName = info.versionName.trim()
                     .removePrefix("v")
                     .removePrefix("V")
-                if (archivedName.isBlank() ||
-                    AppUpdateParser.compareSemver(archivedName, expectedName) != 0
-                ) {
+                if (archivedName.isBlank() || archivedName != expectedName) {
                     throw IllegalStateException("The APK version does not match the release manifest.")
                 }
             }
@@ -709,7 +707,8 @@ class AppUpdateInstaller(
         val query = DownloadManager.Query().setFilterByStatus(
             DownloadManager.STATUS_PENDING or
                 DownloadManager.STATUS_RUNNING or
-                DownloadManager.STATUS_PAUSED
+                DownloadManager.STATUS_PAUSED or
+                DownloadManager.STATUS_SUCCESSFUL
         )
         val cursor = runCatching { downloadManager.query(query) }.getOrNull() ?: return null
         cursor.use {

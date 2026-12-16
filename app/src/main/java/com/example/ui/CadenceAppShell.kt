@@ -223,10 +223,19 @@ fun AuthenticatedCadenceApp(
         else -> rawInstallInfo
     }
 
-    LaunchedEffect(openUpdateRequest, displayUpdateInfo) {
-        if (openUpdateRequest && displayUpdateInfo != null) {
-            showUpdateSheet = true
-            onConsumeOpenUpdate()
+    LaunchedEffect(openUpdateRequest, displayUpdateInfo, updateState) {
+        if (!openUpdateRequest) return@LaunchedEffect
+        when {
+            displayUpdateInfo != null -> {
+                showUpdateSheet = true
+                onConsumeOpenUpdate()
+            }
+            updateState == UpdateCheckState.Idle -> {
+                viewModel.checkForAppUpdates(manual = true)
+            }
+            updateState !is UpdateCheckState.Checking -> {
+                onConsumeOpenUpdate()
+            }
         }
     }
 
