@@ -74,6 +74,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.local.LocalGuestRepository
+import com.example.data.update.AppUpdateInfo
+import com.example.data.update.AppUpdateInstallState
 import com.example.data.update.UpdateCheckState
 import com.example.firebase.onGoogleSignInClicked
 import com.example.firebase.signOutUser
@@ -165,6 +167,8 @@ fun AuthenticatedCadenceApp(
     var showProfileSheet by remember { mutableStateOf(false) }
     var showVoicePickerSheet by remember { mutableStateOf(false) }
     var showUpdateSheet by remember { mutableStateOf(false) }
+    var autoOpenedInstallVersion by rememberSaveable(uid) { mutableStateOf<String?>(null) }
+    var dismissedInstallerBannerVersion by rememberSaveable(uid) { mutableStateOf<String?>(null) }
     var isUpgradingGuestAuth by remember { mutableStateOf(false) }
     var guestSignInError by remember { mutableStateOf<String?>(null) }
 
@@ -187,12 +191,35 @@ fun AuthenticatedCadenceApp(
         }
     }
 
+    val availableUpdate = updateState as? UpdateCheckState.UpdateAvailable
+    val installInfo: AppUpdateInfo? = when (val state = updateInstallState) {
+        is AppUpdateInstallState.Downloading -> state.info
+        is AppUpdateInstallState.Verifying -> state.info
+        is AppUpdateInstallState.NeedsInstallPermission -> state.info
+        is AppUpdateInstallState.Installing -> state.info
+        is AppUpdateInstallState.WaitingUserConfirmation -> state.info
+        is AppUpdateInstallState.Completed -> state.info
+        is AppUpdateInstallState.Failed -> state.info
+        AppUpdateInstallState.Idle -> null
+    }
+    val displayUpdateInfo = availableUpdate?.info ?: installInfo
+
     // Present release notes once per published version, then let the banner remain unobtrusive.
     LaunchedEffect(updateState) {
         val available = updateState as? UpdateCheckState.UpdateAvailable
             ?: return@LaunchedEffect
         if (!viewModel.hasShownUpdateDetails(available.info)) {
             viewModel.markUpdateDetailsShown(available.info)
+            showUpdateSheet = true
+        }
+    }
+
+    // A DownloadManager task survives process death. Re-open its controls once after Cadence
+    // recreates its UI so users can see progress or continue the permission/install step.
+    LaunchedEffect(updateInstallState) {
+        val info = installInfo ?: return@LaunchedEffect
+        if (autoOpenedInstallVersion != info.versionKey) {
+            autoOpenedInstallVersion = info.versionKey
             showUpdateSheet = true
         }
     }
@@ -367,19 +394,79 @@ fun AuthenticatedCadenceApp(
                                 }
                             }
 
-                            // Play-policy-compliant in-app update banner when a newer release is available
-                            val availableUpdate = updateState as? UpdateCheckState.UpdateAvailable
+                            // A single update surface covers both newly available releases and
+                            // recovered in-progress installer tasks.
+                            val activeInstallerState = updateInstallState !is AppUpdateInstallState.Idle
+                            val showAvailableBanner = availableUpdate != null &&
+                                !availableUpdate.bannerDismissed
+                            val showInstallerBanner = installInfo != null &&
+                                activeInstallerState &&
+                                dismissedInstallerBannerVersion != installInfo.versionKey
+                            val bannerInfo = displayUpdateInfo
                             AnimatedVisibility(
-                                visible = availableUpdate != null && !availableUpdate.bannerDismissed
+                                visible = bannerInfo != null &&
+                                    (showAvailableBanner || showInstallerBanner)
                             ) {
-                                if (availableUpdate != null) {
+                                if (bannerInfo != null) {
+                                    val (headline, statusText, ctaText) = when (val state = updateInstallState) {
+                                        is AppUpdateInstallState.Downloading -> Triple(
+                                            "Updating Cadence",
+                                            if (state.isPaused) "Waiting for Android to resume…" else "Downloading · ${state.progressPercent}%",
+                                            "Continue"
+                                        )
+                                        is AppUpdateInstallState.Verifying -> Triple(
+                                            "Checking update",
+                                            "Verifying the downloaded APK…",
+                                            "Continue"
+                                        )
+                                        is AppUpdateInstallState.NeedsInstallPermission -> Triple(
+                                            "One more step",
+                                            "Allow installation permission to continue",
+                                            "Continue"
+                                        )
+                                        is AppUpdateInstallState.Installing -> Triple(
+                                            "Installing Cadence",
+                                            "Preparing Android installer…",
+                                            "Continue"
+                                        )
+                                        is AppUpdateInstallState.WaitingUserConfirmation -> Triple(
+                                            "Confirm update",
+                                            "Finish in Android's installer",
+                                            "Continue"
+                                        )
+                                        is AppUpdateInstallState.Completed -> Triple(
+                                            "Cadence is updated",
+                                            "Version ${state.info.versionName} is installed",
+                                            "Details"
+                                        )
+                                        is AppUpdateInstallState.Failed -> Triple(
+                                            "Update needs attention",
+                                            "Tap to review the problem",
+                                            "Review"
+                                        )
+                                        AppUpdateInstallState.Idle -> Triple(
+                                            null,
+                                            "Safe upgrade · Library & progress kept",
+                                            "Update"
+                                        )
+                                    }
                                     AppUpdateBanner(
-                                        info = availableUpdate.info,
+                                        info = bannerInfo,
+                                        headline = headline,
+                                        statusText = statusText,
+                                        ctaText = ctaText,
+                                        canDismiss = true,
                                         onOpenUpdateSheet = {
-                                            viewModel.markUpdateDetailsShown(availableUpdate.info)
+                                            viewModel.markUpdateDetailsShown(bannerInfo)
                                             showUpdateSheet = true
                                         },
-                                        onDismiss = { viewModel.dismissUpdateBanner() }
+                                        onDismiss = {
+                                            if (installInfo != null && activeInstallerState) {
+                                                dismissedInstallerBannerVersion = installInfo.versionKey
+                                            } else {
+                                                viewModel.dismissUpdateBanner()
+                                            }
+                                        }
                                     )
                                 }
                             }
@@ -581,9 +668,7 @@ fun AuthenticatedCadenceApp(
                 updateNotificationsEnabled = updateNotificationsEnabled,
                 onCheckForUpdates = { viewModel.checkForAppUpdates(manual = true) },
                 onOpenUpdateSheet = {
-                    (updateState as? UpdateCheckState.UpdateAvailable)?.info?.let {
-                        viewModel.markUpdateDetailsShown(it)
-                    }
+                    displayUpdateInfo?.let { viewModel.markUpdateDetailsShown(it) }
                     showUpdateSheet = true
                 },
                 onToggleUpdateNotifications = { enabled ->
@@ -662,19 +747,18 @@ fun AuthenticatedCadenceApp(
         }
 
         // --- APP UPDATE DETAILS & SAFE UPGRADE SHEET ---
-        val pendingUpdate = updateState as? UpdateCheckState.UpdateAvailable
-        if (showUpdateSheet && pendingUpdate != null) {
+        if (showUpdateSheet && displayUpdateInfo != null) {
             AppUpdateBottomSheet(
-                info = pendingUpdate.info,
+                info = displayUpdateInfo,
                 currentVersionLabel = viewModel.currentAppVersionLabel,
                 installState = updateInstallState,
-                onInstallUpdate = { viewModel.startAppUpdate(pendingUpdate.info) },
+                onInstallUpdate = { viewModel.startAppUpdate(displayUpdateInfo) },
                 onCancelDownload = { viewModel.cancelAppUpdate() },
                 onOpenInstallPermissionSettings = {
                     viewModel.openAppUpdateInstallPermissionSettings(context)
                 },
                 onOpenReleasePage = {
-                    viewModel.openAvailableUpdate(context, pendingUpdate.info)
+                    viewModel.openAvailableUpdate(context, displayUpdateInfo)
                 },
                 onDismiss = { showUpdateSheet = false }
             )
