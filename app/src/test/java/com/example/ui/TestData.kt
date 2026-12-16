@@ -195,7 +195,7 @@ object TestData {
         tagName = "v$versionName",
         releaseNotes = releaseNotes,
         releasePageUrl = "https://example.org/release",
-        downloadUrl = "https://example.org/download",
+        downloadUrl = "https://example.org/cadence-release.apk",
         publishedAt = "2026-01-01"
     )
 
