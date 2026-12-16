@@ -1435,6 +1435,13 @@ class CadenceViewModel(
         _updateState.value = current.copy(bannerDismissed = true)
     }
 
+    fun hasShownUpdateDetails(info: AppUpdateInfo): Boolean =
+        appUpdateManager.hasShownUpdateDetailsFor(info.versionKey)
+
+    fun markUpdateDetailsShown(info: AppUpdateInfo) {
+        appUpdateManager.markUpdateDetailsShownFor(info.versionKey)
+    }
+
     fun setUpdateNotificationsEnabled(enabled: Boolean) {
         appUpdateManager.setNotificationsEnabled(enabled)
         _updateNotificationsEnabled.value = enabled
