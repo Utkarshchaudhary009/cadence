@@ -187,6 +187,16 @@ fun AuthenticatedCadenceApp(
         }
     }
 
+    // Present release notes once per published version, then let the banner remain unobtrusive.
+    LaunchedEffect(updateState) {
+        val available = updateState as? UpdateCheckState.UpdateAvailable
+            ?: return@LaunchedEffect
+        if (!viewModel.hasShownUpdateDetails(available.info)) {
+            viewModel.markUpdateDetailsShown(available.info)
+            showUpdateSheet = true
+        }
+    }
+
     LaunchedEffect(pendingSharePayload) {
         val payload = pendingSharePayload ?: return@LaunchedEffect
         onConsumeSharePayload()
@@ -365,7 +375,10 @@ fun AuthenticatedCadenceApp(
                                 if (availableUpdate != null) {
                                     AppUpdateBanner(
                                         info = availableUpdate.info,
-                                        onOpenUpdateSheet = { showUpdateSheet = true },
+                                        onOpenUpdateSheet = {
+                                            viewModel.markUpdateDetailsShown(availableUpdate.info)
+                                            showUpdateSheet = true
+                                        },
                                         onDismiss = { viewModel.dismissUpdateBanner() }
                                     )
                                 }
@@ -567,7 +580,12 @@ fun AuthenticatedCadenceApp(
                 updateState = updateState,
                 updateNotificationsEnabled = updateNotificationsEnabled,
                 onCheckForUpdates = { viewModel.checkForAppUpdates(manual = true) },
-                onOpenUpdateSheet = { showUpdateSheet = true },
+                onOpenUpdateSheet = {
+                    (updateState as? UpdateCheckState.UpdateAvailable)?.info?.let {
+                        viewModel.markUpdateDetailsShown(it)
+                    }
+                    showUpdateSheet = true
+                },
                 onToggleUpdateNotifications = { enabled ->
                     if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         val hasPerm = ContextCompat.checkSelfPermission(
