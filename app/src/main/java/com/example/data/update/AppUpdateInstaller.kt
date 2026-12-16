@@ -11,7 +11,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
-import android.database.Cursor
 import android.util.Log
 import com.example.BuildConfig
 import com.example.CadenceApplication
@@ -21,8 +20,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -79,7 +81,7 @@ class AppUpdateInstaller(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val updateDirectory = File(appContext.filesDir, "app_updates").apply { mkdirs() }
 
-    private val _state = kotlinx.coroutines.flow.MutableStateFlow<AppUpdateInstallState>(
+    private val _state = MutableStateFlow<AppUpdateInstallState>(
         AppUpdateInstallState.Idle
     )
     val state = _state.asStateFlow()
@@ -319,7 +321,7 @@ class AppUpdateInstaller(
         info: AppUpdateInfo,
         destination: File
     ) {
-        while (scope.coroutineContext.isActive) {
+        while (currentCoroutineContext().isActive) {
             val snapshot = queryDownload(downloadId)
             if (snapshot == null) {
                 failDownload(info, destination, "Android's download task is no longer available. Retry the update.")
@@ -509,11 +511,12 @@ class AppUpdateInstaller(
         var session: PackageInstaller.Session? = null
         try {
             val sessionId = installer.createSession(params)
-            session = installer.openSession(sessionId)
+            val openedSession = installer.openSession(sessionId)
+            session = openedSession
             FileInputStream(apkFile).use { input ->
-                session.openWrite("cadence_update.apk", 0L, apkFile.length()).use { output ->
+                openedSession.openWrite("cadence_update.apk", 0L, apkFile.length()).use { output ->
                     input.copyTo(output, bufferSize = 64 * 1024)
-                    session.fsync(output)
+                    openedSession.fsync(output)
                 }
             }
 
@@ -528,7 +531,7 @@ class AppUpdateInstaller(
                 callback,
                 pendingFlags
             )
-            session.commit(statusIntent.intentSender)
+            openedSession.commit(statusIntent.intentSender)
         } catch (error: Exception) {
             runCatching { session?.abandon() }
             Log.e(TAG, "PackageInstaller session failed", error)
