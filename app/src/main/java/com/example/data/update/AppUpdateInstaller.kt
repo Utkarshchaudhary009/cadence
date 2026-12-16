@@ -283,7 +283,7 @@ class AppUpdateInstaller(
                 .setTitle("Cadence update ${info.versionName}")
                 .setDescription("Downloading the latest Cadence build")
                 .setMimeType("application/vnd.android.package-archive")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(false)
                 .setDestinationUri(Uri.fromFile(downloadFile))
