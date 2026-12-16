@@ -31,7 +31,9 @@ import com.example.data.pybook.PyBookVoice
 import com.example.data.pybook.PyBookWork
 import com.example.data.repository.CadenceDataRepository
 import com.example.data.repository.CadenceFirestoreRepository
+import com.example.CadenceApplication
 import com.example.data.update.AppUpdateInfo
+import com.example.data.update.AppUpdateInstallState
 import com.example.data.update.AppUpdateManager
 import com.example.data.update.UpdateCheckState
 import com.example.ui.theme.ThemeModePreference
@@ -241,6 +243,10 @@ class CadenceViewModel(
 
     private val _updateNotificationsEnabled = MutableStateFlow(appUpdateManager.isNotificationsEnabled())
     val updateNotificationsEnabled: StateFlow<Boolean> = _updateNotificationsEnabled.asStateFlow()
+
+    private val appUpdateInstaller =
+        (appContext.applicationContext as CadenceApplication).appUpdateInstaller
+    val updateInstallState: StateFlow<AppUpdateInstallState> = appUpdateInstaller.state
 
     val currentAppVersionLabel: String
         get() = "v${appUpdateManager.currentVersionName} (${appUpdateManager.currentVersionCode})"
@@ -1440,6 +1446,22 @@ class CadenceViewModel(
             showToast("Update alerts enabled")
         } else {
             showToast("Update alerts muted")
+        }
+    }
+
+    fun startAppUpdate(info: AppUpdateInfo) {
+        appUpdateInstaller.startUpdate(info)
+    }
+
+    fun cancelAppUpdate() {
+        appUpdateInstaller.cancelUpdate()
+    }
+
+    fun openAppUpdateInstallPermissionSettings(context: Context) {
+        runCatching {
+            context.startActivity(appUpdateInstaller.buildManageUnknownSourcesIntent())
+        }.onFailure {
+            showToast("Could not open Android's install permission settings")
         }
     }
 
