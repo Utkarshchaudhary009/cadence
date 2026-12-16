@@ -202,7 +202,11 @@ fun AuthenticatedCadenceApp(
         is AppUpdateInstallState.Failed -> state.info
         AppUpdateInstallState.Idle -> null
     }
-    val displayUpdateInfo = availableUpdate?.info ?: installInfo
+    val displayUpdateInfo = when (updateInstallState) {
+        AppUpdateInstallState.Idle,
+        is AppUpdateInstallState.Completed -> availableUpdate?.info ?: installInfo
+        else -> installInfo ?: availableUpdate?.info
+    }
 
     // Present release notes once per published version, then let the banner remain unobtrusive.
     LaunchedEffect(updateState) {
