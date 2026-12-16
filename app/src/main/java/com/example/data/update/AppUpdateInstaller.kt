@@ -39,7 +39,8 @@ sealed interface AppUpdateInstallState {
         val info: AppUpdateInfo,
         val progressPercent: Int,
         val bytesDownloaded: Long,
-        val totalBytes: Long
+        val totalBytes: Long,
+        val isPaused: Boolean = false
     ) : AppUpdateInstallState
 
     data class Verifying(val info: AppUpdateInfo) : AppUpdateInstallState
@@ -353,7 +354,8 @@ class AppUpdateInstaller(
                         info = info,
                         progressPercent = percent,
                         bytesDownloaded = snapshot.downloadedBytes,
-                        totalBytes = total
+                        totalBytes = total,
+                        isPaused = snapshot.status == DownloadManager.STATUS_PAUSED
                     )
                 }
             }
@@ -558,9 +560,17 @@ class AppUpdateInstaller(
         activeDownloadFile = prefs.getString(KEY_DOWNLOAD_FILE, null)?.let(::File)
         verifiedApkFile = prefs.getString(KEY_APK_PATH, null)?.let(::File)
 
-        if (activeDownloadId != INVALID_DOWNLOAD_ID && activeDownloadFile != null) {
+        val restoredDownloadId = activeDownloadId
+        val restoredDownloadFile = activeDownloadFile
+        if (restoredDownloadId != INVALID_DOWNLOAD_ID && restoredDownloadFile != null) {
+            _state.value = AppUpdateInstallState.Downloading(
+                info = info,
+                progressPercent = 0,
+                bytesDownloaded = 0L,
+                totalBytes = info.apkSizeBytes
+            )
             monitorJob = scope.launch {
-                monitorDownload(activeDownloadId, info, activeDownloadFile!!)
+                monitorDownload(restoredDownloadId, info, restoredDownloadFile)
             }
             return
         }
