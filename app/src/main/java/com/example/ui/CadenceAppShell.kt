@@ -156,6 +156,7 @@ fun AuthenticatedCadenceApp(
     val aiBriefState by viewModel.aiBriefState.collectAsStateWithLifecycle()
     val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val updateInstallState by viewModel.updateInstallState.collectAsStateWithLifecycle()
     val updateNotificationsEnabled by viewModel.updateNotificationsEnabled.collectAsStateWithLifecycle()
 
     var selectedTab by rememberSaveable(uid) { mutableIntStateOf(0) } // 0=Library, 1=Discover, 2=Saved
@@ -648,8 +649,13 @@ fun AuthenticatedCadenceApp(
             AppUpdateBottomSheet(
                 info = pendingUpdate.info,
                 currentVersionLabel = viewModel.currentAppVersionLabel,
-                onInstallUpdate = {
-                    showUpdateSheet = false
+                installState = updateInstallState,
+                onInstallUpdate = { viewModel.startAppUpdate(pendingUpdate.info) },
+                onCancelDownload = { viewModel.cancelAppUpdate() },
+                onOpenInstallPermissionSettings = {
+                    viewModel.openAppUpdateInstallPermissionSettings(context)
+                },
+                onOpenReleasePage = {
                     viewModel.openAvailableUpdate(context, pendingUpdate.info)
                 },
                 onDismiss = { showUpdateSheet = false }
