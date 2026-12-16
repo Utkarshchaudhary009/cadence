@@ -32,18 +32,24 @@ data class AppUpdateInfo(
     val releasePageUrl: String,
     val downloadUrl: String,
     val publishedAt: String,
-    val preserveData: Boolean = true
+    val preserveData: Boolean = true,
+    val sha256: String = "",
+    val apkSizeBytes: Long = 0L
 ) {
     val versionKey: String
         get() = "$versionCode:${versionName.trim()}"
 
+    val hasInstallableApk: Boolean
+        get() = downloadUrl.substringBefore('?').substringBefore('#')
+            .endsWith(".apk", ignoreCase = true)
+
     /**
-     * Returns the safest verified HTTPS URL for opening in the browser / store.
+     * Returns a validated HTTPS URL for opening the release page or APK in a browser.
      */
     val preferredOpenUrl: String
         get() = listOf(releasePageUrl, downloadUrl)
             .map { it.trim() }
-            .firstOrNull { it.startsWith("https://", ignoreCase = true) }
+            .firstOrNull { AppUpdateParser.isSafeHttpsUrl(it) }
             .orEmpty()
 }
 
@@ -73,6 +79,10 @@ object AppUpdateParser {
         val versionCode = json.optInt("versionCode", 0)
         val releasePageUrl = json.optString("releasePageUrl").trim()
         val downloadUrl = json.optString("downloadUrl").trim()
+        val buildType = json.optString("buildType").trim()
+        val sha256 = json.optString("sha256").trim().lowercase()
+        if (buildType.equals("debug", ignoreCase = true)) return null
+        if (sha256.isNotBlank() && !sha256.matches(Regex("^[a-f0-9]{64}$"))) return null
         if (versionName.isBlank() && versionCode <= 0) return null
         if (!isSafeHttpsUrl(releasePageUrl) && !isSafeHttpsUrl(downloadUrl)) return null
 
@@ -86,7 +96,9 @@ object AppUpdateParser {
             releasePageUrl = releasePageUrl.takeIf { isSafeHttpsUrl(it) } ?: downloadUrl,
             downloadUrl = downloadUrl.takeIf { isSafeHttpsUrl(it) } ?: releasePageUrl,
             publishedAt = json.optString("publishedAt").trim(),
-            preserveData = json.optBoolean("preserveData", true)
+            preserveData = json.optBoolean("preserveData", true),
+            sha256 = sha256,
+            apkSizeBytes = json.optLong("apkSizeBytes", 0L).coerceAtLeast(0L)
         )
     }
 
@@ -103,15 +115,19 @@ object AppUpdateParser {
         val publishedAt = json.optString("published_at").trim()
 
         var apkUrl = ""
+        var apkSizeBytes = 0L
         val assets = json.optJSONArray("assets")
         if (assets != null) {
             for (i in 0 until assets.length()) {
                 val asset = assets.optJSONObject(i) ?: continue
-                val name = asset.optString("name").lowercase()
+                val name = asset.optString("name").trim().lowercase()
                 val url = asset.optString("browser_download_url").trim()
-                if (name.endsWith(".apk") && isSafeHttpsUrl(url)) {
-                    apkUrl = url
-                    break
+                // Do not select a debug-signed APK for an in-place update.
+                if (name.endsWith(".apk") && !name.contains("debug") && isSafeHttpsUrl(url)) {
+                    if (apkUrl.isBlank() || name.endsWith("-release.apk")) {
+                        apkUrl = url
+                        apkSizeBytes = asset.optLong("size", 0L).coerceAtLeast(0L)
+                    }
                 }
             }
         }
@@ -131,7 +147,8 @@ object AppUpdateParser {
             releasePageUrl = releasePageUrl,
             downloadUrl = apkUrl.ifBlank { releasePageUrl },
             publishedAt = publishedAt,
-            preserveData = true
+            preserveData = true,
+            apkSizeBytes = apkSizeBytes
         )
     }
 
@@ -173,7 +190,9 @@ object AppUpdateParser {
 
     fun isSafeHttpsUrl(url: String): Boolean {
         val trimmed = url.trim()
-        return trimmed.startsWith("https://", ignoreCase = true) && trimmed.length > 10
+        if (!trimmed.startsWith("https://", ignoreCase = true)) return false
+        val parsed = runCatching { Uri.parse(trimmed) }.getOrNull() ?: return false
+        return !parsed.host.isNullOrBlank() && parsed.userInfo.isNullOrBlank()
     }
 }
 
