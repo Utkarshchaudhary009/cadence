@@ -203,6 +203,14 @@ class AppUpdateInstaller(
         confirmIntent: Intent?
     ) {
         val info = activeInfo ?: readPersistedInfo() ?: return
+        if (status != PackageInstaller.STATUS_PENDING_USER_ACTION &&
+            status != PackageInstaller.STATUS_SUCCESS &&
+            status != PackageInstaller.STATUS_FAILURE_ABORTED
+        ) {
+            // Keep the verified APK as a retry cache, but don't auto-create another installer
+            // session if Cadence is relaunched after a terminal installer failure.
+            clearPersistedUpdate(deleteApk = false)
+        }
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 prefs.edit().putBoolean(KEY_INSTALLER_PENDING, true).apply()
