@@ -114,8 +114,8 @@ jobs:
             echo "has_release_keystore=true" >> "$GITHUB_OUTPUT"
             echo "Release keystore and google-services.json configured — upgrades will preserve all user data."
           else
-            echo "has_release_keystore=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::KEYSTORE_BASE64, STORE_PASSWORD, or KEY_PASSWORD secrets are not set. Building debug APK fallback. Add those 3 repository secrets to publish signed release builds that preserve user data across updates."
+            echo "::error::A persistent release signing key is required. Refusing to publish a debug-signed APK as an update, because Android cannot install it over a release-signed Cadence build."
+            exit 1
           fi
 
       - name: Ensure Gradle wrapper is executable
@@ -128,15 +128,10 @@ jobs:
         run: ./gradlew :app:testDebugUnitTest --no-daemon
 
       - name: Build signed Release APK & AAB
-        if: steps.signing.outputs.has_release_keystore == 'true'
         env:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon
-
-      - name: Build Debug APK fallback (keystore secrets not yet configured)
-        if: steps.signing.outputs.has_release_keystore != 'true'
-        run: ./gradlew :app:assembleDebug --no-daemon
 
       - name: Package artifacts & generate update-manifest.json
         id: package
@@ -148,20 +143,17 @@ jobs:
           TAG_NAME="${{ steps.version.outputs.tag_name }}"
           PUBLISHED_AT="${{ steps.version.outputs.published_at }}"
 
-          if [ "${{ steps.signing.outputs.has_release_keystore }}" = "true" ]; then
-            APK_SRC="app/build/outputs/apk/release/app-release.apk"
-            AAB_SRC="app/build/outputs/bundle/release/app-release.aab"
-            APK_NAME="cadence-${TAG_NAME}-release.apk"
-            AAB_NAME="cadence-${TAG_NAME}-release.aab"
-            cp "$APK_SRC" "release-dist/${APK_NAME}"
-            cp "$AAB_SRC" "release-dist/${AAB_NAME}"
-            BUILD_TYPE="release"
-          else
-            APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
-            APK_NAME="cadence-${TAG_NAME}-debug.apk"
-            cp "$APK_SRC" "release-dist/${APK_NAME}"
-            BUILD_TYPE="debug"
-          fi
+          APK_SRC="app/build/outputs/apk/release/app-release.apk"
+          AAB_SRC="app/build/outputs/bundle/release/app-release.aab"
+          APK_NAME="cadence-${TAG_NAME}-release.apk"
+          AAB_NAME="cadence-${TAG_NAME}-release.aab"
+          cp "$APK_SRC" "release-dist/${APK_NAME}"
+          cp "$AAB_SRC" "release-dist/${AAB_NAME}"
+          BUILD_TYPE="release"
+
+          # Publish integrity metadata for the exact APK users will download.
+          APK_SHA256=$(sha256sum "release-dist/${APK_NAME}" | awk '{print $1}')
+          APK_SIZE_BYTES=$(stat -c%s "release-dist/${APK_NAME}")
 
           # Collect concise changelog from recent commits
           NOTES=$(git log -n 5 --pretty=format:"- %s" || echo "- Latest improvements and fixes")
@@ -176,6 +168,8 @@ jobs:
           MANIFEST_RELEASE_PAGE_URL="${RELEASE_PAGE_URL}" \
           MANIFEST_DOWNLOAD_URL="${DOWNLOAD_URL}" \
           MANIFEST_RELEASE_NOTES="${NOTES}" \
+          MANIFEST_SHA256="${APK_SHA256}" \
+          MANIFEST_APK_SIZE_BYTES="${APK_SIZE_BYTES}" \
           python3 - <<'PYEOF'
           import json, os
           manifest = {
@@ -187,7 +181,9 @@ jobs:
               "preserveData": True,
               "releasePageUrl": os.environ["MANIFEST_RELEASE_PAGE_URL"],
               "downloadUrl": os.environ["MANIFEST_DOWNLOAD_URL"],
-              "releaseNotes": os.environ.get("MANIFEST_RELEASE_NOTES", "").strip()
+              "releaseNotes": os.environ.get("MANIFEST_RELEASE_NOTES", "").strip(),
+              "sha256": os.environ["MANIFEST_SHA256"],
+              "apkSizeBytes": int(os.environ["MANIFEST_APK_SIZE_BYTES"])
           }
           with open("release-dist/update-manifest.json", "w", encoding="utf-8") as f:
               json.dump(manifest, f, indent=2)

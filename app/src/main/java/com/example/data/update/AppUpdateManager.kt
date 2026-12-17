@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.BuildConfig
+import com.example.MainActivity
 import com.example.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -32,18 +33,24 @@ data class AppUpdateInfo(
     val releasePageUrl: String,
     val downloadUrl: String,
     val publishedAt: String,
-    val preserveData: Boolean = true
+    val preserveData: Boolean = true,
+    val sha256: String = "",
+    val apkSizeBytes: Long = 0L
 ) {
     val versionKey: String
         get() = "$versionCode:${versionName.trim()}"
 
+    val hasInstallableApk: Boolean
+        get() = downloadUrl.substringBefore('?').substringBefore('#')
+            .endsWith(".apk", ignoreCase = true)
+
     /**
-     * Returns the safest verified HTTPS URL for opening in the browser / store.
+     * Returns a validated HTTPS URL for opening the release page or APK in a browser.
      */
     val preferredOpenUrl: String
         get() = listOf(releasePageUrl, downloadUrl)
             .map { it.trim() }
-            .firstOrNull { it.startsWith("https://", ignoreCase = true) }
+            .firstOrNull { AppUpdateParser.isSafeHttpsUrl(it) }
             .orEmpty()
 }
 
@@ -73,6 +80,10 @@ object AppUpdateParser {
         val versionCode = json.optInt("versionCode", 0)
         val releasePageUrl = json.optString("releasePageUrl").trim()
         val downloadUrl = json.optString("downloadUrl").trim()
+        val buildType = json.optString("buildType").trim()
+        val sha256 = json.optString("sha256").trim().lowercase()
+        if (buildType.equals("debug", ignoreCase = true)) return null
+        if (sha256.isNotBlank() && !sha256.matches(Regex("^[a-f0-9]{64}$"))) return null
         if (versionName.isBlank() && versionCode <= 0) return null
         if (!isSafeHttpsUrl(releasePageUrl) && !isSafeHttpsUrl(downloadUrl)) return null
 
@@ -86,7 +97,9 @@ object AppUpdateParser {
             releasePageUrl = releasePageUrl.takeIf { isSafeHttpsUrl(it) } ?: downloadUrl,
             downloadUrl = downloadUrl.takeIf { isSafeHttpsUrl(it) } ?: releasePageUrl,
             publishedAt = json.optString("publishedAt").trim(),
-            preserveData = json.optBoolean("preserveData", true)
+            preserveData = json.optBoolean("preserveData", true),
+            sha256 = sha256,
+            apkSizeBytes = json.optLong("apkSizeBytes", 0L).coerceAtLeast(0L)
         )
     }
 
@@ -103,15 +116,24 @@ object AppUpdateParser {
         val publishedAt = json.optString("published_at").trim()
 
         var apkUrl = ""
+        var apkSizeBytes = 0L
+        var apkSha256 = ""
         val assets = json.optJSONArray("assets")
         if (assets != null) {
             for (i in 0 until assets.length()) {
                 val asset = assets.optJSONObject(i) ?: continue
-                val name = asset.optString("name").lowercase()
+                val name = asset.optString("name").trim().lowercase()
                 val url = asset.optString("browser_download_url").trim()
-                if (name.endsWith(".apk") && isSafeHttpsUrl(url)) {
-                    apkUrl = url
-                    break
+                // Do not select a debug-signed APK for an in-place update.
+                if (name.endsWith(".apk") && !name.contains("debug") && isSafeHttpsUrl(url)) {
+                    val digest = asset.optString("digest").trim()
+                    val assetSha256 = parseSha256Digest(digest)
+                    if (digest.isNotBlank() && assetSha256 == null) return null
+                    if (apkUrl.isBlank() || name.endsWith("-release.apk")) {
+                        apkUrl = url
+                        apkSizeBytes = asset.optLong("size", 0L).coerceAtLeast(0L)
+                        apkSha256 = assetSha256.orEmpty()
+                    }
                 }
             }
         }
@@ -131,8 +153,18 @@ object AppUpdateParser {
             releasePageUrl = releasePageUrl,
             downloadUrl = apkUrl.ifBlank { releasePageUrl },
             publishedAt = publishedAt,
-            preserveData = true
+            preserveData = true,
+            sha256 = apkSha256,
+            apkSizeBytes = apkSizeBytes
         )
+    }
+
+    private fun parseSha256Digest(raw: String): String? {
+        if (raw.isBlank()) return null
+        val hex = raw.trim().substringAfter(':', missingDelimiterValue = "").trim()
+        if (hex.isEmpty() || !raw.trim().startsWith("sha256:", ignoreCase = true)) return null
+        if (!hex.matches(Regex("^[a-fA-F0-9]{64}$"))) return null
+        return hex.lowercase()
     }
 
     fun isNewerVersion(
@@ -173,13 +205,15 @@ object AppUpdateParser {
 
     fun isSafeHttpsUrl(url: String): Boolean {
         val trimmed = url.trim()
-        return trimmed.startsWith("https://", ignoreCase = true) && trimmed.length > 10
+        if (!trimmed.startsWith("https://", ignoreCase = true)) return false
+        val parsed = runCatching { Uri.parse(trimmed) }.getOrNull() ?: return false
+        return !parsed.host.isNullOrBlank() && parsed.userInfo.isNullOrBlank()
     }
 }
 
 /**
- * Play-policy-compliant app update checker and notification manager.
- * Never downloads or executes APKs inside the app; directs users to the verified HTTPS release page.
+ * Release metadata checker and notification manager.
+ * APK download, validation, and Android PackageInstaller handoff are owned by AppUpdateInstaller.
  */
 class AppUpdateManager(
     private val context: Context,
@@ -216,6 +250,13 @@ class AppUpdateManager(
 
     fun dismissBannerFor(versionKey: String) {
         prefs.edit().putString(KEY_DISMISSED_VERSION, versionKey).apply()
+    }
+
+    fun hasShownUpdateDetailsFor(versionKey: String): Boolean =
+        prefs.getString(KEY_SHOWN_DETAILS_VERSION, null) == versionKey
+
+    fun markUpdateDetailsShownFor(versionKey: String) {
+        prefs.edit().putString(KEY_SHOWN_DETAILS_VERSION, versionKey).apply()
     }
 
     fun shouldRunAutomaticCheck(minIntervalMillis: Long = AUTO_CHECK_INTERVAL_MILLIS): Boolean {
@@ -312,18 +353,22 @@ class AppUpdateManager(
         if (!hasNotificationPermission()) return
         if (prefs.getString(KEY_NOTIFIED_VERSION, null) == info.versionKey) return
 
-        val openUrl = info.preferredOpenUrl
-        if (!AppUpdateParser.isSafeHttpsUrl(openUrl)) return
+        fun openUpdateIntent(context: Context): Intent =
+            Intent(context, MainActivity::class.java).apply {
+                action = MainActivity.ACTION_OPEN_UPDATE
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+            }
 
         ensureNotificationChannel()
 
-        val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(openUrl)).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
         val pendingIntent = PendingIntent.getActivity(
             appContext,
             NOTIFICATION_ID,
-            viewIntent,
+            openUpdateIntent(appContext),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -394,6 +439,7 @@ class AppUpdateManager(
         private const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
         private const val KEY_LAST_CHECKED_MILLIS = "last_checked_millis"
         private const val KEY_DISMISSED_VERSION = "dismissed_version"
+        private const val KEY_SHOWN_DETAILS_VERSION = "shown_update_details_version"
         private const val KEY_NOTIFIED_VERSION = "notified_version"
         private const val CHANNEL_ID = "cadence_app_updates"
         private const val NOTIFICATION_ID = 4201

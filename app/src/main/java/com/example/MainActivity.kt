@@ -39,6 +39,9 @@ class MainActivity : ComponentActivity() {
 
     private val _pendingSharePayload = MutableStateFlow<PendingSharePayload?>(null)
     private val pendingSharePayload: StateFlow<PendingSharePayload?> = _pendingSharePayload.asStateFlow()
+    private val _pendingOpenUpdate = MutableStateFlow(false)
+    private val pendingOpenUpdate: StateFlow<Boolean> = _pendingOpenUpdate.asStateFlow()
+    private var openUpdateActionHandled = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,22 +50,50 @@ class MainActivity : ComponentActivity() {
         configureAppCheck(this, intent)
 
         extractSharePayload(intent)?.let { _pendingSharePayload.value = it }
+        openUpdateActionHandled = savedInstanceState?.getBoolean(KEY_OPEN_UPDATE_HANDLED) == true
+        if (!openUpdateActionHandled) {
+            consumeOpenUpdateIntent(intent)
+        }
 
         enableEdgeToEdge()
 
         setContent {
             val sharedPayload by pendingSharePayload.collectAsStateWithLifecycle()
+            val openUpdate by pendingOpenUpdate.collectAsStateWithLifecycle()
             CadenceRoot(
                 pendingSharePayload = sharedPayload,
-                onConsumeSharePayload = { _pendingSharePayload.value = null }
+                onConsumeSharePayload = { _pendingSharePayload.value = null },
+                openUpdateRequest = openUpdate,
+                onConsumeOpenUpdate = { _pendingOpenUpdate.value = false }
             )
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        (application as? CadenceApplication)
+            ?.appUpdateInstaller
+            ?.resumeIfPermissionGranted()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         extractSharePayload(intent)?.let { _pendingSharePayload.value = it }
+        consumeOpenUpdateIntent(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(KEY_OPEN_UPDATE_HANDLED, openUpdateActionHandled)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun consumeOpenUpdateIntent(intent: Intent?) {
+        if (intent?.action == ACTION_OPEN_UPDATE) {
+            _pendingOpenUpdate.value = true
+            openUpdateActionHandled = true
+            intent.action = null
+        }
     }
 
     private fun extractSharePayload(intent: Intent?): PendingSharePayload? {
@@ -94,12 +125,19 @@ class MainActivity : ComponentActivity() {
 
         return streamUri?.let { PendingSharePayload.SharedFileUri(it) }
     }
+
+    companion object {
+        const val ACTION_OPEN_UPDATE = "com.example.cadence.ACTION_OPEN_UPDATE"
+        private const val KEY_OPEN_UPDATE_HANDLED = "open_update_action_handled"
+    }
 }
 
 @Composable
 private fun CadenceRoot(
     pendingSharePayload: PendingSharePayload?,
-    onConsumeSharePayload: () -> Unit
+    onConsumeSharePayload: () -> Unit,
+    openUpdateRequest: Boolean = false,
+    onConsumeOpenUpdate: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val prefs = remember(context) {
@@ -135,6 +173,8 @@ private fun CadenceRoot(
                     user = signedInUser,
                     pendingSharePayload = pendingSharePayload,
                     onConsumeSharePayload = onConsumeSharePayload,
+                    openUpdateRequest = openUpdateRequest,
+                    onConsumeOpenUpdate = onConsumeOpenUpdate,
                     onSignedOut = {
                         updateGuestMode(false)
                     }
@@ -148,6 +188,8 @@ private fun CadenceRoot(
                     user = null,
                     pendingSharePayload = pendingSharePayload,
                     onConsumeSharePayload = onConsumeSharePayload,
+                    openUpdateRequest = openUpdateRequest,
+                    onConsumeOpenUpdate = onConsumeOpenUpdate,
                     onGuestSignedIn = {
                         updateGuestMode(false)
                         currentUser = Firebase.auth.currentUser
