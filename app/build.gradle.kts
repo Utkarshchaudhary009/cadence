@@ -87,6 +87,32 @@ android {
   }
 }
 
+val robolectricSdk36Deps by configurations.creating {
+  isCanBeConsumed = false
+  isCanBeResolved = true
+  isTransitive = false
+}
+
+val robolectricSdk34Deps by configurations.creating {
+  isCanBeConsumed = false
+  isCanBeResolved = true
+  isTransitive = false
+}
+
+val prepareRobolectricSdkDeps by tasks.registering(org.gradle.api.tasks.Sync::class) {
+  from(robolectricSdk36Deps, robolectricSdk34Deps)
+  into(layout.buildDirectory.dir("robolectric-sdk-deps"))
+}
+
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+  dependsOn(prepareRobolectricSdkDeps)
+  systemProperty("robolectric.offline", "true")
+  systemProperty(
+    "robolectric.dependency.dir",
+    layout.buildDirectory.dir("robolectric-sdk-deps").get().asFile.absolutePath,
+  )
+}
+
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
 // to match the convention used in Web projects.
 secrets {
@@ -145,6 +171,8 @@ dependencies {
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.robolectric)
+  add(robolectricSdk36Deps.name, "org.robolectric:android-all-instrumented:16-robolectric-13921718-i7")
+  add(robolectricSdk34Deps.name, "org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
   androidTestImplementation(platform(libs.androidx.compose.bom))
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   androidTestImplementation(libs.androidx.espresso.core)
